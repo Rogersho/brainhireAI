@@ -7,23 +7,39 @@ const AUTH_COOKIE_NAME = "brainhire_token";
 const HIRING_ROLES = new Set(["Admin", "HRManager", "HiringManager"]);
 const INTERNAL_ROLES = new Set(["Admin", "HRManager", "HiringManager", "Employee"]);
 const HR_ROLES = new Set(["Admin", "HRManager"]);
+const ALL_VALID_ROLES = new Set(["Admin", "HRManager", "HiringManager", "Employee", "Candidate"]);
+
+function normalizeRole(role?: string): string {
+  if (!role) return "";
+  if (role === "Recruiter") return "HRManager";
+  return role;
+}
 
 async function verifySessionCookie(
   token: string | undefined
-): Promise<{ role?: string; sub?: string } | null> {
+): Promise<{ role: string; sub?: string } | null> {
   if (!token) return null;
   try {
     const secret = new TextEncoder().encode(
       process.env.JWT_SECRET || "dev-only-insecure-secret-change-me-32chars"
     );
     const { payload } = await jwtVerify(token, secret);
+    const role = normalizeRole(typeof payload.role === "string" ? payload.role : "");
+    if (!ALL_VALID_ROLES.has(role)) return null;
     return {
-      role: typeof payload.role === "string" ? payload.role : undefined,
+      role,
       sub: typeof payload.sub === "string" ? payload.sub : undefined,
     };
   } catch {
     return null;
   }
+}
+
+function redirectSafe(req: NextRequest, targetPath: string): NextResponse {
+  if (req.nextUrl.pathname === targetPath) {
+    return NextResponse.next();
+  }
+  return NextResponse.redirect(new URL(targetPath, req.url));
 }
 
 export async function proxy(req: NextRequest) {
@@ -59,15 +75,28 @@ export async function proxy(req: NextRequest) {
   if (isProtected && !session) {
     const loginUrl = new URL("/login", req.url);
     loginUrl.searchParams.set("callbackUrl", path);
-    return NextResponse.redirect(loginUrl);
+    const res = NextResponse.redirect(loginUrl);
+    if (token) {
+      // Clear stale/invalid cookie so it never loops
+      res.cookies.delete(AUTH_COOKIE_NAME);
+    }
+    return res;
   }
 
-  const role = session?.role || "";
+  if (!session) {
+    return NextResponse.next();
+  }
+
+  const role = session.role;
+  const defaultHome =
+    role === "Candidate"
+      ? "/candidate-dashboard"
+      : role === "Employee"
+      ? "/attendance"
+      : "/dashboard";
 
   if (path.startsWith("/candidate-dashboard") && role !== "Candidate") {
-    return NextResponse.redirect(
-      new URL(role === "Employee" ? "/attendance" : "/dashboard", req.url)
-    );
+    return redirectSafe(req, defaultHome);
   }
 
   if (
@@ -77,9 +106,7 @@ export async function proxy(req: NextRequest) {
       path.startsWith("/interviews")) &&
     !HIRING_ROLES.has(role)
   ) {
-    return NextResponse.redirect(
-      new URL(role === "Employee" ? "/attendance" : "/candidate-dashboard", req.url)
-    );
+    return redirectSafe(req, defaultHome);
   }
 
   if (
@@ -89,9 +116,7 @@ export async function proxy(req: NextRequest) {
       path.startsWith("/analytics")) &&
     !HR_ROLES.has(role)
   ) {
-    return NextResponse.redirect(
-      new URL(INTERNAL_ROLES.has(role) ? "/attendance" : "/candidate-dashboard", req.url)
-    );
+    return redirectSafe(req, defaultHome);
   }
 
   if (
@@ -107,7 +132,7 @@ export async function proxy(req: NextRequest) {
       path.startsWith("/helpdesk")) &&
     !INTERNAL_ROLES.has(role)
   ) {
-    return NextResponse.redirect(new URL("/candidate-dashboard", req.url));
+    return redirectSafe(req, defaultHome);
   }
 
   return NextResponse.next();
