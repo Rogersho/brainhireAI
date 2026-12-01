@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth, isHrRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { readCache, writeCache } from "@/lib/cache";
+import { useCachedData } from "@/hooks/useCachedData";
+import { CardGridSkeleton, TableSkeleton, ListSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,18 +20,15 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Wallet, Plus, CheckCircle, DollarSign, Printer, Loader2 } from "lucide-react";
+import { Wallet, Plus, CheckCircle, DollarSign, Printer } from "lucide-react";
 import { toast } from "sonner";
 
 export default function PayrollPage() {
   const { user } = useAuth();
   const hrAccess = isHrRole(user?.role);
 
-  const [runs, setRuns] = useState<any[]>([]);
   const [selectedRun, setSelectedRun] = useState<any>(null);
-  const [compProfiles, setCompProfiles] = useState<any[]>([]);
-  const [myPayslips, setMyPayslips] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingRun, setLoadingRun] = useState(false);
 
   const [runOpen, setRunOpen] = useState(false);
   const [runYear, setRunYear] = useState(String(new Date().getFullYear()));
@@ -44,36 +44,49 @@ export default function PayrollPage() {
     bankLast4: "",
   });
 
-  const loadAll = useCallback(async () => {
-    try {
+  const { data, loading, refresh } = useCachedData(
+    user ? `payroll:${hrAccess ? "hr" : "emp"}` : null,
+    async () => {
       const myRes = await apiFetch<{ data: any[] }>("/payroll/payslips/me");
-      setMyPayslips(myRes.data || []);
-
+      let runs: any[] = [];
+      let compProfiles: any[] = [];
       if (hrAccess) {
         const [rRes, cRes] = await Promise.all([
           apiFetch<{ data: any[] }>("/payroll/runs"),
           apiFetch<{ data: any[] }>("/payroll/compensation"),
         ]);
-        setRuns(rRes.data || []);
-        setCompProfiles(cRes.data || []);
+        runs = rRes.data || [];
+        compProfiles = cRes.data || [];
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load payroll data");
-    } finally {
-      setLoading(false);
-    }
-  }, [hrAccess]);
+      return {
+        myPayslips: myRes.data || [],
+        runs,
+        compProfiles,
+      };
+    },
+    { enabled: Boolean(user) }
+  );
 
-  useEffect(() => {
-    if (user) loadAll();
-  }, [user, loadAll]);
+  const runs = data?.runs ?? [];
+  const compProfiles = data?.compProfiles ?? [];
+  const myPayslips = data?.myPayslips ?? [];
+  const loadAll = () => refresh({ silent: true });
 
   const openRunDetail = async (id: string) => {
+    const cached = await readCache<any>(`payroll:run:${id}`);
+    if (cached) {
+      setSelectedRun(cached);
+    } else {
+      setLoadingRun(true);
+    }
     try {
       const res = await apiFetch<{ data: any }>(`/payroll/runs/${id}`);
       setSelectedRun(res.data);
+      await writeCache(`payroll:run:${id}`, res.data);
     } catch (err: any) {
       toast.error(err.message || "Failed to load payroll run");
+    } finally {
+      setLoadingRun(false);
     }
   };
 
@@ -155,10 +168,8 @@ export default function PayrollPage() {
           )}
         </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+        {(!user || (loading && !data)) ? (
+          hrAccess ? <CardGridSkeleton count={3} /> : <ListSkeleton rows={3} />
         ) : (
           <Tabs defaultValue={hrAccess ? "runs" : "my-payslips"}>
             <TabsList>
@@ -221,7 +232,9 @@ export default function PayrollPage() {
                   </div>
                 )}
 
-                {selectedRun && (
+                {loadingRun ? (
+                  <TableSkeleton rows={5} cols={6} />
+                ) : selectedRun && (
                   <Card className="border-border">
                     <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>

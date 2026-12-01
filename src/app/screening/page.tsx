@@ -9,8 +9,9 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState, useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchJobs } from "@/store/slices/jobsSlice";
-import { fetchApplicantsByJob } from "@/store/slices/applicantsSlice";
+import { fetchJobs, hydrateJobsFromCache } from "@/store/slices/jobsSlice";
+import { fetchApplicantsByJob, hydrateApplicantsFromCache } from "@/store/slices/applicantsSlice";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { toast } from "sonner";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -25,14 +26,16 @@ export default function ScreeningPage() {
   const applicants = useAppSelector((state) => state.applicants.items as any[]);
   const applicantsStatus = useAppSelector((state) => state.applicants.status);
 
-  // Fetch jobs on component mount
+  // Hydrate & fetch jobs on component mount
   useEffect(() => {
+    dispatch(hydrateJobsFromCache('jobs:all') as any);
     dispatch(fetchJobs() as any);
   }, [dispatch]);
 
-  // Fetch applicants when job is selected
+  // Hydrate & fetch applicants when job is selected
   useEffect(() => {
     if (selectedJobId) {
+      dispatch(hydrateApplicantsFromCache(`applicants:job:${selectedJobId}`) as any);
       dispatch(fetchApplicantsByJob(selectedJobId) as any);
     }
   }, [selectedJobId, dispatch]);
@@ -202,13 +205,8 @@ export default function ScreeningPage() {
           </>
         )}
 
-        {applicantsStatus === "loading" && (
-          <Card className="border-border">
-            <CardContent className="p-6 text-center">
-              <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
-              <p className="text-sm text-muted-foreground">Loading applicants...</p>
-            </CardContent>
-          </Card>
+        {applicantsStatus === "loading" && applicants.length === 0 && (
+          <ListSkeleton rows={5} />
         )}
 
         {completed && applicants.length === 0 && applicantsStatus !== "loading" && (

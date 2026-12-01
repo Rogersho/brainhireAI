@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth, isHiringRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { TableSkeleton } from "@/components/PageSkeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +36,6 @@ import {
   Check,
   X,
   Plus,
-  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -41,13 +43,9 @@ export default function AttendancePage() {
   const { user } = useAuth();
   const canReview = isHiringRole(user?.role);
 
-  const [todayData, setTodayData] = useState<any>(null);
-  const [logs, setLogs] = useState<any[]>([]);
-  const [corrections, setCorrections] = useState<any[]>([]);
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [workMode, setWorkMode] = useState("Office");
   const [breakMinutes, setBreakMinutes] = useState("0");
-  const [loading, setLoading] = useState(true);
   const [punching, setPunching] = useState(false);
 
   const [corrOpen, setCorrOpen] = useState(false);
@@ -58,26 +56,26 @@ export default function AttendancePage() {
     reason: "",
   });
 
-  const loadAll = useCallback(async () => {
-    try {
+  const { data, loading, refresh } = useCachedData(
+    `attendance:${month}`,
+    async () => {
       const [tRes, lRes, cRes] = await Promise.all([
         apiFetch<{ data: any }>("/attendance/today"),
         apiFetch<{ data: any[] }>(`/attendance?month=${month}`),
         apiFetch<{ data: any[] }>("/attendance/corrections"),
       ]);
-      setTodayData(tRes.data);
-      setLogs(lRes.data || []);
-      setCorrections(cRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load attendance data");
-    } finally {
-      setLoading(false);
+      return {
+        todayData: tRes.data,
+        logs: lRes.data || [],
+        corrections: cRes.data || [],
+      };
     }
-  }, [month]);
+  );
 
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+  const todayData = data?.todayData ?? null;
+  const logs = data?.logs ?? [];
+  const corrections = data?.corrections ?? [];
+  const loadAll = () => refresh({ silent: true });
 
   const handleClockIn = async () => {
     setPunching(true);
@@ -231,8 +229,21 @@ export default function AttendancePage() {
             )}
           </CardHeader>
           <CardContent>
-            {loading ? (
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            {loading && !data ? (
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-6">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="space-y-1.5">
+                      <Skeleton className="h-3 w-16" />
+                      <Skeleton className="h-5 w-20" />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Skeleton className="h-9 w-28" />
+                  <Skeleton className="h-9 w-28" />
+                </div>
+              </div>
             ) : !todayData?.employeeLinked ? (
               <div className="text-sm text-muted-foreground flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span>
@@ -326,6 +337,9 @@ export default function AttendancePage() {
           </TabsList>
 
           <TabsContent value="logs" className="mt-4">
+            {loading && !data ? (
+              <TableSkeleton rows={6} cols={7} />
+            ) : (
             <Card className="border-border">
               <CardContent className="p-0 overflow-x-auto">
                 {logs.length === 0 ? (
@@ -391,9 +405,13 @@ export default function AttendancePage() {
                 )}
               </CardContent>
             </Card>
+            )}
           </TabsContent>
 
           <TabsContent value="corrections" className="mt-4">
+            {loading && !data ? (
+              <TableSkeleton rows={4} cols={canReview ? 5 : 4} />
+            ) : (
             <Card className="border-border">
               <CardContent className="p-0 overflow-x-auto">
                 {corrections.length === 0 ? (
@@ -453,6 +471,7 @@ export default function AttendancePage() {
                 )}
               </CardContent>
             </Card>
+            )}
           </TabsContent>
         </Tabs>
 

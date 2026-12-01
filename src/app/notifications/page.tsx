@@ -1,6 +1,7 @@
 "use client";
 
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -13,9 +14,9 @@ import {
   UserPlus,
   RefreshCw,
 } from "lucide-react";
-import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 
 const iconMap: Record<string, React.ReactNode> = {
   Brain: <Brain className="h-5 w-5" />,
@@ -38,50 +39,34 @@ interface Notification {
 }
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data: notificationsData,
+    setData: setNotifications,
+    loading,
+    isRevalidating,
+    error,
+    refresh,
+  } = useCachedData<Notification[]>("notifications:list", async () => {
+    const res = await apiFetch<{ success: boolean; data: Notification[] }>("/notifications");
+    return res.data || [];
+  });
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  const fetchNotifications = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await apiFetch<{ success: boolean; data: Notification[] }>('/notifications');
-      if (data.success) {
-        setNotifications(data.data);
-      } else {
-        setError('Failed to load notifications');
-      }
-    } catch (err: any) {
-      setError('Error loading notifications');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const notifications = notificationsData || [];
+  const fetchNotifications = () => refresh({ silent: notifications.length > 0 });
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  if (loading) {
+  if (loading && notifications.length === 0) {
     return (
       <DashboardLayout>
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="font-heading text-2xl font-bold text-foreground">Notifications</h1>
-              <p className="text-muted-foreground text-sm mt-1">Stay updated on your recruitment activity</p>
+              <p className="text-muted-foreground text-sm mt-1">Stay updated on your HR and recruitment activity</p>
             </div>
           </div>
-          <Card className="border-border">
-            <CardContent className="p-6 text-center">
-              <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
-              <p className="text-sm text-muted-foreground">Loading notifications...</p>
-            </CardContent>
-          </Card>
+          <ListSkeleton rows={5} />
         </div>
       </DashboardLayout>
     );
@@ -113,9 +98,9 @@ export default function NotificationsPage() {
               variant="outline"
               size="sm"
               onClick={fetchNotifications}
-              disabled={loading}
+              disabled={loading || isRevalidating}
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${loading || isRevalidating ? 'animate-spin' : ''}`} />
             </Button>
           </div>
         </div>
@@ -182,7 +167,7 @@ export default function NotificationsPage() {
     if (!notification || notification.read) return;
 
     // Optimistic update
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+    setNotifications((prev) => (prev || []).map((n) => (n.id === id ? { ...n, read: true } : n)));
 
     try {
       await apiFetch(`/notifications/${id}`, {
@@ -199,7 +184,7 @@ export default function NotificationsPage() {
     if (unreadIds.length === 0) return;
 
     // Optimistic update
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    setNotifications((prev) => (prev || []).map((n) => ({ ...n, read: true })));
 
     try {
       // Parallel requests

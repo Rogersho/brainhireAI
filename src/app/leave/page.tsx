@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth, isHrRole, isHiringRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { StatCardsSkeleton, TableSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,20 +28,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CalendarDays, Plus, Check, X, Trash2, Loader2 } from "lucide-react";
+import { CalendarDays, Plus, Check, X, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function LeavePage() {
   const { user } = useAuth();
   const hrAccess = isHrRole(user?.role);
   const canReview = isHiringRole(user?.role);
-
-  const [balances, setBalances] = useState<any[]>([]);
-  const [leaveTypes, setLeaveTypes] = useState<any[]>([]);
-  const [requests, setRequests] = useState<any[]>([]);
-  const [calendar, setCalendar] = useState<any[]>([]);
-  const [holidays, setHolidays] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
 
   const [reqOpen, setReqOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -54,33 +49,35 @@ export default function LeavePage() {
   const [holName, setHolName] = useState("");
   const [holDate, setHolDate] = useState("");
 
-  const loadAll = useCallback(async () => {
-    try {
-      const [bRes, tRes, rRes, cRes, hRes] = await Promise.all([
-        apiFetch<{ data: any[] }>("/leave/balances/me"),
-        apiFetch<{ data: any[] }>("/leave/types"),
-        apiFetch<{ data: any[] }>("/leave/requests"),
-        apiFetch<{ data: any[] }>("/leave/calendar"),
-        apiFetch<{ data: any[] }>("/leave/holidays"),
-      ]);
-      setBalances(bRes.data || []);
-      setLeaveTypes(tRes.data || []);
-      setRequests(rRes.data || []);
-      setCalendar(cRes.data || []);
-      setHolidays(hRes.data || []);
-      if (!reqForm.leaveTypeId && tRes.data?.length) {
-        setReqForm((prev) => ({ ...prev, leaveTypeId: tRes.data[0].id }));
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load leave workspace");
-    } finally {
-      setLoading(false);
-    }
-  }, [reqForm.leaveTypeId]);
+  const { data, loading, refresh } = useCachedData("leave:workspace", async () => {
+    const [bRes, tRes, rRes, cRes, hRes] = await Promise.all([
+      apiFetch<{ data: any[] }>("/leave/balances/me"),
+      apiFetch<{ data: any[] }>("/leave/types"),
+      apiFetch<{ data: any[] }>("/leave/requests"),
+      apiFetch<{ data: any[] }>("/leave/calendar"),
+      apiFetch<{ data: any[] }>("/leave/holidays"),
+    ]);
+    return {
+      balances: bRes.data || [],
+      leaveTypes: tRes.data || [],
+      requests: rRes.data || [],
+      calendar: cRes.data || [],
+      holidays: hRes.data || [],
+    };
+  });
+
+  const balances = data?.balances ?? [];
+  const leaveTypes = data?.leaveTypes ?? [];
+  const requests = data?.requests ?? [];
+  const calendar = data?.calendar ?? [];
+  const holidays = data?.holidays ?? [];
+  const loadAll = () => refresh({ silent: true });
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    if (!reqForm.leaveTypeId && leaveTypes.length > 0) {
+      setReqForm((prev) => ({ ...prev, leaveTypeId: leaveTypes[0].id }));
+    }
+  }, [leaveTypes, reqForm.leaveTypeId]);
 
   const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,6 +166,13 @@ export default function LeavePage() {
         </div>
 
         {/* My Balances */}
+        {loading && !data ? (
+          <div className="space-y-6">
+            <StatCardsSkeleton count={5} colsClass="grid-cols-2 md:grid-cols-3 lg:grid-cols-5" />
+            <TableSkeleton rows={6} cols={6} />
+          </div>
+        ) : (
+          <>
         {balances.length > 0 && (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             {balances.map((b) => (
@@ -198,11 +202,6 @@ export default function LeavePage() {
           </div>
         )}
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : (
           <Tabs defaultValue="requests">
             <TabsList>
               <TabsTrigger value="requests">Requests &amp; Approvals ({requests.length})</TabsTrigger>
@@ -420,6 +419,7 @@ export default function LeavePage() {
               </Card>
             </TabsContent>
           </Tabs>
+          </>
         )}
 
         <Dialog open={reqOpen} onOpenChange={setReqOpen}>

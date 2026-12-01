@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { StatCardsSkeleton, CardGridSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -25,15 +27,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Building2, MapPin, Briefcase, Plus, Trash2, Users, Loader2 } from "lucide-react";
+import { Building2, MapPin, Briefcase, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 export default function OrganizationPage() {
-  const [departments, setDepartments] = useState<any[]>([]);
-  const [locations, setLocations] = useState<any[]>([]);
-  const [positions, setPositions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
   // Dialog states
   const [deptOpen, setDeptOpen] = useState(false);
   const [locOpen, setLocOpen] = useState(false);
@@ -59,26 +56,23 @@ export default function OrganizationPage() {
     description: "",
   });
 
-  const loadAll = async () => {
-    try {
-      const [dRes, lRes, pRes] = await Promise.all([
-        apiFetch<{ data: any[] }>("/departments"),
-        apiFetch<{ data: any[] }>("/locations"),
-        apiFetch<{ data: any[] }>("/positions"),
-      ]);
-      setDepartments(dRes.data || []);
-      setLocations(lRes.data || []);
-      setPositions(pRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load organization structure");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, refresh } = useCachedData("organization:structure", async () => {
+    const [dRes, lRes, pRes] = await Promise.all([
+      apiFetch<{ data: any[] }>("/departments"),
+      apiFetch<{ data: any[] }>("/locations"),
+      apiFetch<{ data: any[] }>("/positions"),
+    ]);
+    return {
+      departments: dRes.data || [],
+      locations: lRes.data || [],
+      positions: pRes.data || [],
+    };
+  });
 
-  useEffect(() => {
-    loadAll();
-  }, []);
+  const departments = data?.departments ?? [];
+  const locations = data?.locations ?? [];
+  const positions = data?.positions ?? [];
+  const loadAll = () => refresh({ silent: true });
 
   const handleCreateDept = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,6 +192,13 @@ export default function OrganizationPage() {
           </p>
         </div>
 
+        {loading && !data ? (
+          <div className="space-y-6">
+            <StatCardsSkeleton count={3} colsClass="grid-cols-1 sm:grid-cols-3" />
+            <CardGridSkeleton count={6} />
+          </div>
+        ) : (
+          <>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card className="border-border">
             <CardContent className="p-5 flex items-center justify-between">
@@ -228,11 +229,6 @@ export default function OrganizationPage() {
           </Card>
         </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : (
           <Tabs defaultValue="departments">
             <TabsList>
               <TabsTrigger value="departments">Departments</TabsTrigger>
@@ -418,6 +414,7 @@ export default function OrganizationPage() {
               )}
             </TabsContent>
           </Tabs>
+          </>
         )}
 
         {/* Create Department Dialog */}

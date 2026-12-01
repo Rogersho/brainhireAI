@@ -1,18 +1,30 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
+
+export const hydrateJobsFromCache = createAsyncThunk('jobs/hydrateFromCache', async (key: string) => {
+  return readCache<any[]>(key);
+});
+
+export const hydrateJobByIdFromCache = createAsyncThunk('jobs/hydrateByIdFromCache', async (id: string) => {
+  return readCache<any>(`jobs:detail:${id}`);
+});
 
 export const fetchJobs = createAsyncThunk('jobs/fetchJobs', async () => {
   const data = await apiFetch<{ success: boolean; data: any[] }>('/jobs');
+  await writeCache('jobs:all', data.data || []);
   return data.data;
 });
 
 export const fetchMyJobs = createAsyncThunk('jobs/fetchMyJobs', async () => {
   const data = await apiFetch<{ success: boolean; data: any[] }>('/jobs?myJobs=true');
+  await writeCache('jobs:mine', data.data || []);
   return data.data;
 });
 
 export const fetchJobById = createAsyncThunk('jobs/fetchJobById', async (id: string) => {
   const data = await apiFetch<{ success: boolean; data: any }>(`/jobs/${id}`);
+  if (data.data) await writeCache(`jobs:detail:${id}`, data.data);
   return data.data;
 });
 
@@ -85,8 +97,20 @@ const jobsSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(hydrateJobsFromCache.fulfilled, (state, action) => {
+        if (action.payload && state.items.length === 0) {
+          state.items = action.payload;
+          state.status = 'succeeded';
+        }
+      })
+      .addCase(hydrateJobByIdFromCache.fulfilled, (state, action) => {
+        if (action.payload) {
+          state.currentJob = action.payload;
+          state.status = 'succeeded';
+        }
+      })
       .addCase(fetchJobs.pending, (state) => {
-        state.status = 'loading';
+        if (state.items.length === 0) state.status = 'loading';
       })
       .addCase(fetchJobs.fulfilled, (state, action) => {
         state.status = 'succeeded';
@@ -97,7 +121,7 @@ const jobsSlice = createSlice({
         state.error = action.error.message || 'Failed to fetch jobs';
       })
       .addCase(fetchMyJobs.pending, (state) => {
-        state.status = 'loading';
+        if (state.items.length === 0) state.status = 'loading';
       })
       .addCase(fetchMyJobs.fulfilled, (state, action) => {
         state.status = 'succeeded';
@@ -107,8 +131,10 @@ const jobsSlice = createSlice({
         state.status = 'failed';
         state.error = action.error.message || 'Failed to fetch your jobs';
       })
-      .addCase(fetchJobById.pending, (state) => {
-        state.status = 'loading';
+      .addCase(fetchJobById.pending, (state, action) => {
+        const hasMatch =
+          state.currentJob && (state.currentJob._id === action.meta.arg || state.currentJob.id === action.meta.arg);
+        if (!hasMatch) state.status = 'loading';
       })
       .addCase(fetchJobById.fulfilled, (state, action) => {
         state.status = 'succeeded';

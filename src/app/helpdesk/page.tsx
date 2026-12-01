@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth, isHrRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { readCache, writeCache } from "@/lib/cache";
+import { useCachedData } from "@/hooks/useCachedData";
+import { SplitPaneSkeleton, ListSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,18 +26,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LifeBuoy, Plus, Send, Loader2 } from "lucide-react";
+import { LifeBuoy, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 
 export default function HelpdeskPage() {
   const { user } = useAuth();
   const hrAccess = isHrRole(user?.role);
 
-  const [tickets, setTickets] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const [replyText, setReplyText] = useState("");
-  const [loading, setLoading] = useState(true);
 
   const [newOpen, setNewOpen] = useState(false);
   const [form, setForm] = useState({
@@ -44,28 +46,33 @@ export default function HelpdeskPage() {
     description: "",
   });
 
-  const loadTickets = async () => {
-    try {
-      const res = await apiFetch<{ data: any[] }>("/helpdesk/tickets");
-      setTickets(res.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load HR tickets");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, refresh } = useCachedData("helpdesk:tickets", async () => {
+    const res = await apiFetch<{ data: any[] }>("/helpdesk/tickets");
+    return res.data || [];
+  });
 
-  useEffect(() => {
-    loadTickets();
-  }, []);
+  const tickets = data ?? [];
+  const loadTickets = () => refresh({ silent: true });
 
   const openTicket = async (t: any) => {
     setSelected(t);
+    const cacheKey = `helpdesk:messages:${t.id}`;
+    const cached = await readCache<any[]>(cacheKey);
+    if (cached) {
+      setMessages(cached);
+    } else {
+      setMessages([]);
+      setLoadingMessages(true);
+    }
     try {
       const res = await apiFetch<{ data: any[] }>(`/helpdesk/tickets/${t.id}/messages`);
-      setMessages(res.data || []);
+      const fresh = res.data || [];
+      setMessages(fresh);
+      await writeCache(cacheKey, fresh);
     } catch {
-      setMessages([]);
+      if (!cached) setMessages([]);
+    } finally {
+      setLoadingMessages(false);
     }
   };
 
@@ -129,17 +136,16 @@ export default function HelpdeskPage() {
           </Button>
         </div>
 
+        {loading && !data ? (
+          <SplitPaneSkeleton />
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <Card className="lg:col-span-5 border-border">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Tickets ({tickets.length})</CardTitle>
             </CardHeader>
             <CardContent className="p-0 divide-y divide-border">
-              {loading ? (
-                <div className="flex justify-center py-12">
-                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                </div>
-              ) : tickets.length === 0 ? (
+              {tickets.length === 0 ? (
                 <div className="py-12 text-center text-sm text-muted-foreground">
                   No support tickets yet.
                 </div>
@@ -219,7 +225,10 @@ export default function HelpdeskPage() {
                     {selected.description}
                   </div>
                   <div className="space-y-3 max-h-72 overflow-y-auto">
-                    {messages.map((m) => (
+                    {loadingMessages ? (
+                      <ListSkeleton rows={3} />
+                    ) : (
+                    messages.map((m) => (
                       <div key={m.id} className="p-3 rounded-md border border-border text-xs space-y-1">
                         <div className="flex justify-between text-muted-foreground">
                           <span className="font-medium text-foreground">
@@ -229,7 +238,8 @@ export default function HelpdeskPage() {
                         </div>
                         <p className="text-sm text-foreground">{m.body}</p>
                       </div>
-                    ))}
+                    ))
+                    )}
                   </div>
                   <form onSubmit={handleReply} className="flex gap-2 pt-2 border-t border-border">
                     <Input
@@ -246,6 +256,7 @@ export default function HelpdeskPage() {
             )}
           </Card>
         </div>
+        )}
 
         <Dialog open={newOpen} onOpenChange={setNewOpen}>
           <DialogContent>

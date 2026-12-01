@@ -1,36 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { CardGridSkeleton } from "@/components/PageSkeletons";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ClipboardCheck, AlertTriangle, Loader2, ArrowRight } from "lucide-react";
-import { toast } from "sonner";
+import { ClipboardCheck, AlertTriangle, ArrowRight } from "lucide-react";
 
 export default function OnboardingPage() {
-  const [overview, setOverview] = useState<any[]>([]);
-  const [templates, setTemplates] = useState<any[]>([]);
-  const [expiringDocs, setExpiringDocs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    Promise.all([
+  const { data, loading } = useCachedData("onboarding:workspace", async () => {
+    const [oRes, tRes, dRes] = await Promise.all([
       apiFetch<{ data: any[] }>("/checklists/overview"),
       apiFetch<{ data: any[] }>("/checklists/templates"),
       apiFetch<{ data: any[] }>("/documents/expiring?days=60"),
-    ])
-      .then(([oRes, tRes, dRes]) => {
-        setOverview(oRes.data || []);
-        setTemplates(tRes.data || []);
-        setExpiringDocs(dRes.data || []);
-      })
-      .catch((err) => toast.error(err.message || "Failed to load onboarding workspace"))
-      .finally(() => setLoading(false));
-  }, []);
+    ]);
+    return {
+      overview: oRes.data || [],
+      templates: tRes.data || [],
+      expiringDocs: dRes.data || [],
+    };
+  });
+
+  const overview = data?.overview || [];
+  const templates = data?.templates || [];
+  const expiringDocs = data?.expiringDocs || [];
 
   return (
     <DashboardLayout>
@@ -70,10 +67,8 @@ export default function OnboardingPage() {
           </Card>
         )}
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+        {loading && !data ? (
+          <CardGridSkeleton count={4} colsClass="grid-cols-1 md:grid-cols-2" />
         ) : (
           <Tabs defaultValue="pipelines">
             <TabsList>

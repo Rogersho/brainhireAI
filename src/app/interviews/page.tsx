@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { CardGridSkeleton, ListSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,16 +32,11 @@ import {
   Sparkles,
   ClipboardList,
   Video,
-  Loader2,
   Star,
 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function InterviewsPage() {
-  const [interviews, setInterviews] = useState<any[]>([]);
-  const [applicants, setApplicants] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -72,24 +69,20 @@ export default function InterviewsPage() {
   const [aiOpen, setAiOpen] = useState(false);
   const [loadingAi, setLoadingAi] = useState(false);
 
-  const loadData = async () => {
-    try {
-      const [intRes, appRes] = await Promise.all([
-        apiFetch<{ data: any[] }>("/interviews"),
-        apiFetch<{ data: any[] }>("/applicants"),
-      ]);
-      setInterviews(intRes.data || []);
-      setApplicants(appRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load interviews");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, refresh } = useCachedData("interviews:workspace", async () => {
+    const [intRes, appRes] = await Promise.all([
+      apiFetch<{ data: any[] }>("/interviews"),
+      apiFetch<{ data: any[] }>("/applicants"),
+    ]);
+    return {
+      interviews: intRes.data || [],
+      applicants: appRes.data || [],
+    };
+  });
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const interviews = data?.interviews ?? [];
+  const applicants = data?.applicants ?? [];
+  const loadData = () => refresh({ silent: true });
 
   const handleSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,10 +181,8 @@ export default function InterviewsPage() {
           </Button>
         </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+        {loading && !data ? (
+          <CardGridSkeleton count={4} colsClass="grid-cols-1 md:grid-cols-2" />
         ) : interviews.length === 0 ? (
           <Card className="border-dashed">
             <CardContent className="py-16 text-center space-y-2">
@@ -453,8 +444,9 @@ export default function InterviewsPage() {
               <DialogDescription>{aiInterviewTitle}</DialogDescription>
             </DialogHeader>
             {loadingAi ? (
-              <div className="flex items-center justify-center py-12 gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-5 w-5 animate-spin" /> Generating tailored questions...
+              <div className="py-4 space-y-2">
+                <p className="text-xs text-muted-foreground">Generating tailored questions...</p>
+                <ListSkeleton rows={4} />
               </div>
             ) : (
               <div className="space-y-3 mt-2">

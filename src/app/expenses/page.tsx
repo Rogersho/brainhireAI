@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth, isHiringRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { TableSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,15 +26,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Receipt, Plus, Check, X, ExternalLink, Loader2 } from "lucide-react";
+import { Receipt, Plus, Check, X, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
 export default function ExpensesPage() {
   const { user } = useAuth();
   const canReview = isHiringRole(user?.role);
 
-  const [expenses, setExpenses] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -46,20 +46,13 @@ export default function ExpensesPage() {
   });
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
 
-  const loadData = async () => {
-    try {
-      const res = await apiFetch<{ data: any[] }>("/expenses");
-      setExpenses(res.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load expenses");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, refresh } = useCachedData("expenses:list", async () => {
+    const res = await apiFetch<{ data: any[] }>("/expenses");
+    return res.data || [];
+  });
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const expenses = data ?? [];
+  const loadData = () => refresh({ silent: true });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,13 +126,12 @@ export default function ExpensesPage() {
           </Button>
         </div>
 
+        {loading && !data ? (
+          <TableSkeleton rows={6} cols={canReview ? 6 : 5} />
+        ) : (
         <Card className="border-border">
           <CardContent className="p-0 overflow-x-auto">
-            {loading ? (
-              <div className="flex justify-center py-14">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : expenses.length === 0 ? (
+            {expenses.length === 0 ? (
               <div className="py-14 text-center space-y-2">
                 <Receipt className="h-8 w-8 text-muted-foreground mx-auto" />
                 <p className="text-sm font-medium">No expense claims yet</p>
@@ -232,6 +224,7 @@ export default function ExpensesPage() {
             )}
           </CardContent>
         </Card>
+        )}
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent>

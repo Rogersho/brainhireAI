@@ -11,7 +11,8 @@ import { useState, useEffect } from "react";
 import { useAuth, isHiringRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchApplicants, fetchMyApplicants, updateApplicant } from "@/store/slices/applicantsSlice";
+import { fetchApplicants, fetchMyApplicants, hydrateApplicantsFromCache, updateApplicant } from "@/store/slices/applicantsSlice";
+import { TableSkeleton } from "@/components/PageSkeletons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -32,15 +33,14 @@ export default function ApplicantsPage() {
   const [uploadedResumeUrl, setUploadedResumeUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (status === 'idle') {
-      // Recruiters see only their applicants, others see all
-      if (isRecruiter) {
-        dispatch(fetchMyApplicants());
-      } else {
-        dispatch(fetchApplicants());
-      }
+    const cacheKey = isRecruiter ? 'applicants:mine' : 'applicants:all';
+    dispatch(hydrateApplicantsFromCache(cacheKey));
+    if (isRecruiter) {
+      dispatch(fetchMyApplicants());
+    } else {
+      dispatch(fetchApplicants());
     }
-  }, [status, dispatch, isRecruiter]);
+  }, [dispatch, isRecruiter]);
 
   const filtered = applicants.filter((a: any) => {
     const matchSearch = a.name.toLowerCase().includes(search.toLowerCase()) || a.role.toLowerCase().includes(search.toLowerCase());
@@ -164,6 +164,9 @@ export default function ApplicantsPage() {
           </Select>
         </div>
 
+        {(status === 'loading' && applicants.length === 0) ? (
+          <TableSkeleton rows={6} cols={6} />
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -177,7 +180,6 @@ export default function ApplicantsPage() {
               </tr>
             </thead>
             <tbody>
-              {status === 'loading' && <tr><td colSpan={6} className="py-4 text-center text-muted-foreground">Loading applicants...</td></tr>}
               {filtered.map((a: any) => (
                 <tr key={a._id} className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors">
                   <td className="py-3 pr-4">
@@ -241,6 +243,7 @@ export default function ApplicantsPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </DashboardLayout>
   );

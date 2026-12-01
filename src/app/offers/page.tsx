@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,10 +30,6 @@ import { FileSignature, Plus, Sparkles, Send, Trash2, Loader2 } from "lucide-rea
 import { toast } from "sonner";
 
 export default function OffersPage() {
-  const [offers, setOffers] = useState<any[]>([]);
-  const [applicants, setApplicants] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draftingAi, setDraftingAi] = useState(false);
@@ -46,24 +44,20 @@ export default function OffersPage() {
     offerLetterText: "",
   });
 
-  const loadData = async () => {
-    try {
-      const [oRes, aRes] = await Promise.all([
-        apiFetch<{ data: any[] }>("/offers"),
-        apiFetch<{ data: any[] }>("/applicants"),
-      ]);
-      setOffers(oRes.data || []);
-      setApplicants(aRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load offers");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, refresh } = useCachedData("offers:workspace", async () => {
+    const [oRes, aRes] = await Promise.all([
+      apiFetch<{ data: any[] }>("/offers"),
+      apiFetch<{ data: any[] }>("/applicants"),
+    ]);
+    return {
+      offers: oRes.data || [],
+      applicants: aRes.data || [],
+    };
+  });
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const offers = data?.offers ?? [];
+  const applicants = data?.applicants ?? [];
+  const loadData = () => refresh({ silent: true });
 
   const handleDraftWithAi = async () => {
     const app = applicants.find((a) => a._id === form.applicantId);
@@ -156,10 +150,8 @@ export default function OffersPage() {
           </Button>
         </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+        {loading && !data ? (
+          <ListSkeleton rows={4} />
         ) : offers.length === 0 ? (
           <Card className="border-dashed">
             <CardContent className="py-16 text-center space-y-2">

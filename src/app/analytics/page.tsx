@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { StatCardsSkeleton } from "@/components/PageSkeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,17 +29,12 @@ import {
 import { toast } from "sonner";
 
 export default function AnalyticsPage() {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, loading } = useCachedData<any>("analytics:hr-overview", async () => {
+    const res = await apiFetch<{ data: any }>("/analytics/hr-overview");
+    return res.data;
+  });
   const [aiBrief, setAiBrief] = useState<string | null>(null);
   const [generatingBrief, setGeneratingBrief] = useState(false);
-
-  useEffect(() => {
-    apiFetch<{ data: any }>("/analytics/hr-overview")
-      .then((res) => setData(res.data))
-      .catch((err) => toast.error(err.message || "Failed to load HR analytics"))
-      .finally(() => setLoading(false));
-  }, []);
 
   const handleGenerateBrief = async () => {
     setGeneratingBrief(true);
@@ -90,8 +88,28 @@ export default function AnalyticsPage() {
         )}
 
         {loading || !data ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          <div className="space-y-6">
+            <StatCardsSkeleton count={5} colsClass="grid-cols-2 lg:grid-cols-5" />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card className="border-border">
+                <CardHeader className="space-y-2">
+                  <Skeleton className="h-5 w-44" />
+                  <Skeleton className="h-3.5 w-56" />
+                </CardHeader>
+                <CardContent>
+                  <Skeleton className="h-[240px] w-full rounded-lg" />
+                </CardContent>
+              </Card>
+              <Card className="border-border">
+                <CardHeader className="space-y-2">
+                  <Skeleton className="h-5 w-48" />
+                  <Skeleton className="h-3.5 w-56" />
+                </CardHeader>
+                <CardContent>
+                  <Skeleton className="h-[240px] w-full rounded-lg" />
+                </CardContent>
+              </Card>
+            </div>
           </div>
         ) : (
           <>

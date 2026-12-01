@@ -1,13 +1,30 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
+
+export const hydrateApplicantsFromCache = createAsyncThunk(
+  'applicants/hydrateFromCache',
+  async (key: string) => {
+    return readCache<any[]>(key);
+  }
+);
+
+export const hydrateApplicantByIdFromCache = createAsyncThunk(
+  'applicants/hydrateByIdFromCache',
+  async (id: string) => {
+    return readCache<any>(`applicants:detail:${id}`);
+  }
+);
 
 export const fetchApplicants = createAsyncThunk('applicants/fetchApplicants', async () => {
   const data = await apiFetch<{ success: boolean; data: any[] }>('/applicants');
+  await writeCache('applicants:all', data.data || []);
   return data.data;
 });
 
 export const fetchMyApplicants = createAsyncThunk('applicants/fetchMyApplicants', async () => {
   const data = await apiFetch<{ success: boolean; data: any[] }>('/applicants');
+  await writeCache('applicants:mine', data.data || []);
   return data.data;
 });
 
@@ -15,6 +32,7 @@ export const fetchApplicantsByJob = createAsyncThunk(
   'applicants/fetchApplicantsByJob',
   async (jobId: string) => {
     const data = await apiFetch<{ success: boolean; data: any[] }>(`/applicants?jobId=${jobId}`);
+    await writeCache(`applicants:job:${jobId}`, data.data || []);
     return data.data;
   }
 );
@@ -23,6 +41,7 @@ export const fetchApplicantById = createAsyncThunk(
   'applicants/fetchApplicantById',
   async (id: string) => {
     const data = await apiFetch<{ success: boolean; data: any }>(`/applicants/${id}`);
+    if (data.data) await writeCache(`applicants:detail:${id}`, data.data);
     return data.data;
   }
 );
@@ -96,8 +115,20 @@ const applicantsSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(hydrateApplicantsFromCache.fulfilled, (state, action) => {
+        if (action.payload && state.items.length === 0) {
+          state.items = action.payload;
+          state.status = 'succeeded';
+        }
+      })
+      .addCase(hydrateApplicantByIdFromCache.fulfilled, (state, action) => {
+        if (action.payload) {
+          state.currentApplicant = action.payload;
+          state.status = 'succeeded';
+        }
+      })
       .addCase(fetchApplicants.pending, (state) => {
-        state.status = 'loading';
+        if (state.items.length === 0) state.status = 'loading';
       })
       .addCase(fetchApplicants.fulfilled, (state, action) => {
         state.status = 'succeeded';
@@ -108,7 +139,7 @@ const applicantsSlice = createSlice({
         state.error = action.error.message || 'Failed to fetch applicants';
       })
       .addCase(fetchMyApplicants.pending, (state) => {
-        state.status = 'loading';
+        if (state.items.length === 0) state.status = 'loading';
       })
       .addCase(fetchMyApplicants.fulfilled, (state, action) => {
         state.status = 'succeeded';
@@ -119,7 +150,7 @@ const applicantsSlice = createSlice({
         state.error = action.error.message || 'Failed to fetch your applicants';
       })
       .addCase(fetchApplicantsByJob.pending, (state) => {
-        state.status = 'loading';
+        if (state.items.length === 0) state.status = 'loading';
       })
       .addCase(fetchApplicantsByJob.fulfilled, (state, action) => {
         state.status = 'succeeded';
@@ -129,8 +160,11 @@ const applicantsSlice = createSlice({
         state.status = 'failed';
         state.error = action.error.message || 'Failed to fetch applicants';
       })
-      .addCase(fetchApplicantById.pending, (state) => {
-        state.status = 'loading';
+      .addCase(fetchApplicantById.pending, (state, action) => {
+        const hasMatch =
+          state.currentApplicant &&
+          (state.currentApplicant._id === action.meta.arg || state.currentApplicant.id === action.meta.arg);
+        if (!hasMatch) state.status = 'loading';
       })
       .addCase(fetchApplicantById.fulfilled, (state, action) => {
         state.status = 'succeeded';

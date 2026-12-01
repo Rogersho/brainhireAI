@@ -13,8 +13,9 @@ import { ArrowLeft, Users, MapPin, Calendar, Brain, Heart, CheckCircle, Eye, Upl
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchApplicantsByJob } from "@/store/slices/applicantsSlice";
-import { fetchJobById } from "@/store/slices/jobsSlice";
+import { fetchApplicantsByJob, hydrateApplicantsFromCache } from "@/store/slices/applicantsSlice";
+import { fetchJobById, hydrateJobByIdFromCache } from "@/store/slices/jobsSlice";
+import { DetailPageSkeleton, ListSkeleton } from "@/components/PageSkeletons";
 import { toast } from "sonner";
 import { Navbar } from "@/components/landing/Navbar";
 
@@ -29,13 +30,15 @@ export default function JobDetailPage() {
   
   const jobs = useAppSelector(state => state.jobs.items);
   const currentJob = useAppSelector(state => state.jobs.currentJob);
+  const jobStatus = useAppSelector(state => state.jobs.status);
   const job: any = jobs.find((j: any) => j._id === id || j.id === id) || (currentJob && (currentJob._id === id || currentJob.id === id) ? currentJob : null);
 
   useEffect(() => {
-    if (id && !job) {
+    if (id) {
+      dispatch(hydrateJobByIdFromCache(id as string));
       dispatch(fetchJobById(id as string));
     }
-  }, [id, job, dispatch]);
+  }, [id, dispatch]);
 
   const { items: applicants, status: appStatus } = useAppSelector(state => state.applicants);
 
@@ -48,6 +51,7 @@ export default function JobDetailPage() {
 
   useEffect(() => {
     if (id && !isCandidate) {
+      dispatch(hydrateApplicantsFromCache(`applicants:job:${id}`));
       dispatch(fetchApplicantsByJob(id as string));
     }
   }, [id, dispatch, isCandidate]);
@@ -83,7 +87,19 @@ export default function JobDetailPage() {
     return <ActiveLayout>{children}</ActiveLayout>;
   };
 
-  if (!job) return <LayoutWrapper><div className="p-8 text-center text-muted-foreground mt-12 bg-muted/20 border rounded-lg max-w-xl mx-auto">Please navigate back to Jobs and refresh. Data is still loading...</div></LayoutWrapper>;
+  if (!job) {
+    return (
+      <LayoutWrapper>
+        {jobStatus === "failed" ? (
+          <div className="p-8 text-center text-muted-foreground mt-12 bg-muted/20 border rounded-lg max-w-xl mx-auto">
+            Job posting not found.
+          </div>
+        ) : (
+          <DetailPageSkeleton />
+        )}
+      </LayoutWrapper>
+    );
+  }
 
   const handleSaveJob = async () => {
     setSaved(!saved);
@@ -296,7 +312,9 @@ export default function JobDetailPage() {
                   </CardHeader>
                   <CardContent className="p-0">
                     <div className="divide-y divide-border">
-                      {appStatus === 'loading' && <p className="p-4 text-center text-xs text-muted-foreground">Loading...</p>}
+                      {appStatus === 'loading' && applicants.length === 0 && (
+                        <div className="p-3"><ListSkeleton rows={3} /></div>
+                      )}
                       {applicants.length === 0 && appStatus !== 'loading' && (
                         <p className="p-6 text-center text-xs text-muted-foreground italic">No applicants yet</p>
                       )}

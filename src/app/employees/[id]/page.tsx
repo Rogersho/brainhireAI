@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { DetailPageSkeleton } from "@/components/PageSkeletons";
 import { useAuth, isHrRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,10 +54,22 @@ export default function EmployeeDetailPage() {
   const { user } = useAuth();
   const hrAccess = isHrRole(user?.role);
 
-  const [emp, setEmp] = useState<any>(null);
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [docs, setDocs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: detail, loading, refresh } = useCachedData(
+    id ? `employees:detail:${id}` : null,
+    async () => {
+      const empRes = await apiFetch<{ data: any }>(`/employees/${id}`);
+      const [tRes, dRes] = await Promise.all([
+        apiFetch<{ data: any[] }>(`/checklists/employee/${id}`).catch(() => ({ data: [] })),
+        apiFetch<{ data: any[] }>(`/documents/employee/${id}`).catch(() => ({ data: [] })),
+      ]);
+      return { emp: empRes.data, tasks: tRes.data || [], docs: dRes.data || [] };
+    },
+    { enabled: Boolean(id) }
+  );
+
+  const emp = detail?.emp || null;
+  const tasks = detail?.tasks || [];
+  const docs = detail?.docs || [];
 
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskCategory, setNewTaskCategory] = useState("Paperwork");
@@ -74,28 +88,7 @@ export default function EmployeeDetailPage() {
   const [offboardDeactivate, setOffboardDeactivate] = useState(true);
   const [offboarding, setOffboarding] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    if (!id) return;
-    try {
-      const empRes = await apiFetch<{ data: any }>(`/employees/${id}`);
-      setEmp(empRes.data);
-
-      const [tRes, dRes] = await Promise.all([
-        apiFetch<{ data: any[] }>(`/checklists/employee/${id}`).catch(() => ({ data: [] })),
-        apiFetch<{ data: any[] }>(`/documents/employee/${id}`).catch(() => ({ data: [] })),
-      ]);
-      setTasks(tRes.data || []);
-      setDocs(dRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load employee profile");
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+  const loadAll = () => refresh({ silent: true });
 
   const completedTasks = tasks.filter((t) => t.status === "Completed").length;
   const progressPct = tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0;
@@ -204,12 +197,10 @@ export default function EmployeeDetailPage() {
     }
   };
 
-  if (loading) {
+  if (loading && !emp) {
     return (
       <DashboardLayout>
-        <div className="flex justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <DetailPageSkeleton />
       </DashboardLayout>
     );
   }

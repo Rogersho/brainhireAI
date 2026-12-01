@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { useAuth, isHrRole, isHiringRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,10 +29,22 @@ export default function PerformancePage() {
   const hrAccess = isHrRole(user?.role);
   const canReview = isHiringRole(user?.role);
 
-  const [cycles, setCycles] = useState<any[]>([]);
-  const [reviews, setReviews] = useState<any[]>([]);
-  const [goals, setGoals] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: perf, loading, refresh } = useCachedData("performance:workspace", async () => {
+    const [cRes, rRes, gRes] = await Promise.all([
+      apiFetch<{ data: any[] }>("/performance/cycles"),
+      apiFetch<{ data: any[] }>("/performance/reviews"),
+      apiFetch<{ data: any[] }>("/performance/goals"),
+    ]);
+    return {
+      cycles: cRes.data || [],
+      reviews: rRes.data || [],
+      goals: gRes.data || [],
+    };
+  });
+
+  const cycles = perf?.cycles || [];
+  const reviews = perf?.reviews || [];
+  const goals = perf?.goals || [];
 
   const [cycleOpen, setCycleOpen] = useState(false);
   const [cycleForm, setCycleForm] = useState({
@@ -49,26 +63,7 @@ export default function PerformancePage() {
   const [comments, setComments] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    try {
-      const [cRes, rRes, gRes] = await Promise.all([
-        apiFetch<{ data: any[] }>("/performance/cycles"),
-        apiFetch<{ data: any[] }>("/performance/reviews"),
-        apiFetch<{ data: any[] }>("/performance/goals"),
-      ]);
-      setCycles(cRes.data || []);
-      setReviews(rRes.data || []);
-      setGoals(gRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load performance workspace");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+  const loadAll = () => refresh({ silent: true });
 
   const handleLaunchCycle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,10 +168,8 @@ export default function PerformancePage() {
           </div>
         </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+        {loading && !perf ? (
+          <ListSkeleton rows={4} />
         ) : (
           <Tabs defaultValue="reviews">
             <TabsList>

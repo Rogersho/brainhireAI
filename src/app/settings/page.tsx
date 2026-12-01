@@ -5,6 +5,8 @@ import { DashboardLayout } from "@/components/DashboardLayout";
 import { CandidateLayout } from "@/components/CandidateLayout";
 import { useAuth, isHrRole, UserRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { FormCardSkeleton, TableSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Shield, Loader2, History } from "lucide-react";
+import { Shield, History } from "lucide-react";
 import { toast } from "sonner";
 
 const ALL_ROLES: UserRole[] = ["Admin", "HRManager", "HiringManager", "Employee", "Candidate"];
@@ -46,42 +48,44 @@ export default function SettingsPage() {
   });
   const [savingCompany, setSavingCompany] = useState(false);
 
-  const [usersList, setUsersList] = useState<any[]>([]);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [loadingAdmin, setLoadingAdmin] = useState(false);
+  const { data: settingsData, setData: setSettingsData, loading: loadingSettings } = useCachedData(
+    user ? `settings:${hrAccess ? "hr" : "user"}` : null,
+    async () => {
+      let companyData: any = null;
+      try {
+        const compRes = await apiFetch<{ data: any }>("/company");
+        companyData = compRes.data || null;
+      } catch {
+        // Ignore if not loaded
+      }
+
+      let usersList: any[] = [];
+      let auditLogs: any[] = [];
+      if (hrAccess) {
+        const [uRes, aRes] = await Promise.all([
+          apiFetch<{ data: any[] }>("/admin/users"),
+          apiFetch<{ data: any[] }>("/admin/audit-logs?limit=60"),
+        ]);
+        usersList = uRes.data || [];
+        auditLogs = aRes.data || [];
+      }
+      return { company: companyData, usersList, auditLogs };
+    },
+    { enabled: Boolean(user) }
+  );
+
+  const usersList = settingsData?.usersList ?? [];
+  const auditLogs = settingsData?.auditLogs ?? [];
 
   useEffect(() => {
     if (user?.name) setAccountName(user.name);
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
-    const loadSettings = async () => {
-      try {
-        const compRes = await apiFetch<{ data: any }>("/company");
-        if (compRes.data) setCompany(compRes.data);
-      } catch {
-        // Ignore if not loaded
-      }
-
-      if (hrAccess) {
-        setLoadingAdmin(true);
-        try {
-          const [uRes, aRes] = await Promise.all([
-            apiFetch<{ data: any[] }>("/admin/users"),
-            apiFetch<{ data: any[] }>("/admin/audit-logs?limit=60"),
-          ]);
-          setUsersList(uRes.data || []);
-          setAuditLogs(aRes.data || []);
-        } catch (err: any) {
-          toast.error(err.message || "Failed to load admin settings");
-        } finally {
-          setLoadingAdmin(false);
-        }
-      }
-    };
-    loadSettings();
-  }, [user, hrAccess]);
+    if (settingsData?.company) {
+      setCompany(settingsData.company);
+    }
+  }, [settingsData?.company]);
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,8 +140,13 @@ export default function SettingsPage() {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      setUsersList((prev) =>
-        prev.map((u) => (u.id === targetId ? { ...u, ...res.data } : u))
+      setSettingsData((prev) =>
+        prev
+          ? {
+              ...prev,
+              usersList: prev.usersList.map((u) => (u.id === targetId ? { ...u, ...res.data } : u)),
+            }
+          : prev
       );
       toast.success("User access updated");
     } catch (err: any) {
@@ -203,6 +212,9 @@ export default function SettingsPage() {
 
           {hrAccess && (
             <TabsContent value="company" className="space-y-6 mt-6">
+              {loadingSettings && !settingsData ? (
+                <FormCardSkeleton fields={5} />
+              ) : (
               <Card className="border-border">
                 <CardHeader>
                   <CardTitle className="font-heading text-lg">Company Profile</CardTitle>
@@ -297,11 +309,15 @@ export default function SettingsPage() {
                   </form>
                 </CardContent>
               </Card>
+              )}
             </TabsContent>
           )}
 
           {hrAccess && (
             <TabsContent value="roles" className="space-y-4 mt-6">
+              {loadingSettings && !settingsData ? (
+                <TableSkeleton rows={5} cols={4} />
+              ) : (
               <Card className="border-border">
                 <CardHeader>
                   <CardTitle className="font-heading text-lg flex items-center gap-2">
@@ -314,11 +330,6 @@ export default function SettingsPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="p-0 overflow-x-auto">
-                  {loadingAdmin ? (
-                    <div className="flex justify-center py-10">
-                      <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : (
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-xs text-muted-foreground">
@@ -374,14 +385,17 @@ export default function SettingsPage() {
                         ))}
                       </tbody>
                     </table>
-                  )}
                 </CardContent>
               </Card>
+              )}
             </TabsContent>
           )}
 
           {hrAccess && (
             <TabsContent value="audit" className="space-y-4 mt-6">
+              {loadingSettings && !settingsData ? (
+                <TableSkeleton rows={6} cols={4} />
+              ) : (
               <Card className="border-border">
                 <CardHeader>
                   <CardTitle className="font-heading text-lg flex items-center gap-2">
@@ -429,6 +443,7 @@ export default function SettingsPage() {
                   )}
                 </CardContent>
               </Card>
+              )}
             </TabsContent>
           )}
         </Tabs>

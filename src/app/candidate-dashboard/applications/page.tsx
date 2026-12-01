@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { CandidateLayout } from "@/components/CandidateLayout";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,33 +26,29 @@ import { toast } from "sonner";
 
 export default function MyApplicationsPage() {
   const { user } = useAuth();
-  const [applications, setApplications] = useState<any[]>([]);
-  const [interviews, setInterviews] = useState<any[]>([]);
-  const [offers, setOffers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [respondingId, setRespondingId] = useState<string | null>(null);
 
-  const loadAll = useCallback(async () => {
-    if (!user) return;
-    try {
+  const { data, loading, refresh } = useCachedData(
+    user ? "candidate:applications" : null,
+    async () => {
       const [appRes, intRes, offRes] = await Promise.all([
         apiFetch<{ data: any[] }>("/applicants"),
         apiFetch<{ data: any[] }>("/interviews").catch(() => ({ data: [] })),
         apiFetch<{ data: any[] }>("/offers").catch(() => ({ data: [] })),
       ]);
-      setApplications(appRes.data || []);
-      setInterviews(intRes.data || []);
-      setOffers(offRes.data || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
+      return {
+        applications: appRes.data || [],
+        interviews: intRes.data || [],
+        offers: offRes.data || [],
+      };
+    },
+    { enabled: Boolean(user) }
+  );
 
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+  const applications = data?.applications ?? [];
+  const interviews = data?.interviews ?? [];
+  const offers = data?.offers ?? [];
+  const loadAll = () => refresh({ silent: true });
 
   const handleOfferDecision = async (offerId: string, decision: "Accepted" | "Declined") => {
     setRespondingId(offerId);
@@ -194,11 +192,8 @@ export default function MyApplicationsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {loading ? (
-              <div className="flex flex-col items-center justify-center p-12 text-muted-foreground">
-                <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary" />
-                <p>Loading your applications...</p>
-              </div>
+            {(!user || (loading && !data)) ? (
+              <ListSkeleton rows={4} />
             ) : applications.length === 0 ? (
               <div className="flex flex-col items-center justify-center p-12 text-center bg-muted/20 border border-dashed border-border rounded-xl shadow-inner">
                 <FileText className="h-16 w-16 text-muted-foreground mb-4" />

@@ -11,7 +11,8 @@ import { Plus, Search, Users, Eye, AlertCircle, Pencil, Trash2 } from "lucide-re
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchJobs, fetchMyJobs, createJob, updateJob, deleteJob } from "@/store/slices/jobsSlice";
+import { fetchJobs, fetchMyJobs, hydrateJobsFromCache, createJob, updateJob, deleteJob } from "@/store/slices/jobsSlice";
+import { CardGridSkeleton } from "@/components/PageSkeletons";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
@@ -42,15 +43,16 @@ export default function JobsPage() {
   const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (status === 'idle' && sessionStatus !== 'loading') {
-      // Recruiters see only their jobs, candidates see all jobs
+    if (sessionStatus !== 'loading') {
+      const cacheKey = isCandidate ? 'jobs:all' : 'jobs:mine';
+      dispatch(hydrateJobsFromCache(cacheKey));
       if (isCandidate) {
         dispatch(fetchJobs());
       } else {
         dispatch(fetchMyJobs());
       }
     }
-  }, [status, dispatch, isCandidate, sessionStatus]);
+  }, [dispatch, isCandidate, sessionStatus]);
 
   const handleCreateJob = async (data: any) => {
     setCreateError(null);
@@ -173,8 +175,10 @@ export default function JobsPage() {
         <Input placeholder="Search jobs..." className="pl-9" value={search} onChange={e => setSearch(e.target.value)} />
       </div>
 
+      {(sessionStatus === 'loading' || (status === 'loading' && jobs.length === 0)) ? (
+        <CardGridSkeleton count={6} />
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {status === 'loading' && <p className="text-muted-foreground">Loading jobs...</p>}
         {filtered.map((job: any) => (
           <Card key={job._id} className="border-border hover:border-primary/30 transition-colors">
             <CardContent className="p-5">
@@ -226,6 +230,7 @@ export default function JobsPage() {
           </Card>
         ))}
       </div>
+      )}
 
       {/* Create Job Dialog */}
       <JobDialog

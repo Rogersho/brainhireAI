@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { apiFetch, setStoredToken } from "@/lib/api";
+import { clearAllCache, setCacheUserScope } from "@/lib/cache";
 
 export type UserRole = "Admin" | "HRManager" | "HiringManager" | "Employee" | "Candidate";
 
@@ -62,13 +63,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await apiFetch<{ success: boolean; user: AuthUser }>("/auth/me");
       if (res?.success && res.user) {
+        setCacheUserScope(res.user.id);
         setUser(res.user);
         setStatus("authenticated");
       } else {
+        setCacheUserScope(null);
         setUser(null);
         setStatus("unauthenticated");
       }
     } catch {
+      setCacheUserScope(null);
       setUser(null);
       setStatus("unauthenticated");
     }
@@ -84,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password }),
     });
     if (res.token) setStoredToken(res.token);
+    setCacheUserScope(res.user.id);
     setUser(res.user);
     setStatus("authenticated");
     return res.user;
@@ -104,6 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       );
       if (res.token) setStoredToken(res.token);
+      setCacheUserScope(res.user.id);
       setUser(res.user);
       setStatus("authenticated");
       return res.user;
@@ -117,6 +123,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore network errors during logout
     } finally {
+      await clearAllCache();
+      setCacheUserScope(null);
       setStoredToken(null);
       setUser(null);
       setStatus("unauthenticated");

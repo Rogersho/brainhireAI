@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { CandidateLayout } from "@/components/CandidateLayout";
+import { FormCardSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,25 +15,23 @@ import Link from "next/link";
 
 export default function ProfilePage() {
    const { user } = useAuth();
-   const [profile, setProfile] = useState<any>(null);
    const [recommendations, setRecommendations] = useState<any[]>([]);
-   const [loading, setLoading] = useState(true);
    const [recommendationsLoading, setRecommendationsLoading] = useState(false);
    const [file, setFile] = useState<File | null>(null);
    const [uploading, setUploading] = useState(false);
    const [uploadError, setUploadError] = useState<string | null>(null);
    const [dialogOpen, setDialogOpen] = useState(false);
 
-   const fetchProfile = async () => {
-      try {
+   const { data: profile, loading, refresh } = useCachedData<any>(
+      user ? "candidate:profile" : null,
+      async () => {
          const { data } = await apiFetch<{ data: any }>('/user/profile');
-         setProfile(data);
-      } catch (e) {
-         console.error(e);
-      } finally {
-         setLoading(false);
-      }
-   };
+         return data;
+      },
+      { enabled: Boolean(user) }
+   );
+
+   const fetchProfile = () => refresh({ silent: true });
 
    const fetchRecommendations = async () => {
       if (!profile?.resumeText) return;
@@ -46,10 +46,6 @@ export default function ProfilePage() {
          setRecommendationsLoading(false);
       }
    };
-
-   useEffect(() => {
-      if (user) fetchProfile();
-   }, [user]);
 
    // Disabled auto-fetch recommendations to save Gemini API quota
    // useEffect(() => {
@@ -85,8 +81,11 @@ export default function ProfilePage() {
                <p className="text-muted-foreground mt-2">Manage your master CV to get hyper-personalized AI job matches and recruiter insights.</p>
             </div>
 
-            {loading ? (
-               <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+            {(!user || (loading && !profile)) ? (
+               <div className="space-y-6">
+                  <FormCardSkeleton fields={2} />
+                  <FormCardSkeleton fields={3} />
+               </div>
             ) : (
                <div className="space-y-6">
                   <Card className="border-border shadow-sm">

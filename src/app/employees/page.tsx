@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { StatCardsSkeleton, TableSkeleton } from "@/components/PageSkeletons";
 import { useAuth, isHrRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,11 +44,25 @@ export default function EmployeesPage() {
   const { user } = useAuth();
   const hrAccess = isHrRole(user?.role);
 
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
-  const [locations, setLocations] = useState<any[]>([]);
-  const [positions, setPositions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: bundle, loading, refresh } = useCachedData("employees:directory", async () => {
+    const [empRes, dRes, lRes, pRes] = await Promise.all([
+      apiFetch<{ data: any[] }>("/employees"),
+      apiFetch<{ data: any[] }>("/departments"),
+      apiFetch<{ data: any[] }>("/locations"),
+      apiFetch<{ data: any[] }>("/positions"),
+    ]);
+    return {
+      employees: empRes.data || [],
+      departments: dRes.data || [],
+      locations: lRes.data || [],
+      positions: pRes.data || [],
+    };
+  });
+
+  const employees = bundle?.employees || [];
+  const departments = bundle?.departments || [];
+  const locations = bundle?.locations || [];
+  const positions = bundle?.positions || [];
 
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("all");
@@ -77,28 +93,7 @@ export default function EmployeesPage() {
     applyOnboardingTemplate: true,
   });
 
-  const loadData = async () => {
-    try {
-      const [empRes, dRes, lRes, pRes] = await Promise.all([
-        apiFetch<{ data: any[] }>("/employees"),
-        apiFetch<{ data: any[] }>("/departments"),
-        apiFetch<{ data: any[] }>("/locations"),
-        apiFetch<{ data: any[] }>("/positions"),
-      ]);
-      setEmployees(empRes.data || []);
-      setDepartments(dRes.data || []);
-      setLocations(lRes.data || []);
-      setPositions(pRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load employees");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const loadData = () => refresh({ silent: true });
 
   const filtered = useMemo(() => {
     return employees.filter((e) => {
@@ -242,6 +237,9 @@ export default function EmployeesPage() {
           </div>
         </div>
 
+        {loading && employees.length === 0 ? (
+          <StatCardsSkeleton count={4} colsClass="grid-cols-2 lg:grid-cols-4" />
+        ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <Card className="border-border">
             <CardContent className="p-4 flex items-center justify-between">
@@ -280,6 +278,7 @@ export default function EmployeesPage() {
             </CardContent>
           </Card>
         </div>
+        )}
 
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1 max-w-sm">
@@ -319,13 +318,12 @@ export default function EmployeesPage() {
           </Select>
         </div>
 
+        {loading && employees.length === 0 ? (
+          <TableSkeleton rows={6} cols={5} />
+        ) : (
         <Card className="border-border">
           <CardContent className="p-0 overflow-x-auto">
-            {loading ? (
-              <div className="flex justify-center py-14">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : filtered.length === 0 ? (
+            {filtered.length === 0 ? (
               <div className="py-14 text-center text-sm text-muted-foreground">
                 No employees match your filter.
               </div>
@@ -409,6 +407,7 @@ export default function EmployeesPage() {
             )}
           </CardContent>
         </Card>
+        )}
 
         {/* Add Employee Dialog */}
         <Dialog open={addOpen} onOpenChange={setAddOpen}>

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth, isHrRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { TableSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,16 +25,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Laptop, Plus, UserCheck, RotateCcw, Trash2, Loader2 } from "lucide-react";
+import { Laptop, Plus, UserCheck, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AssetsPage() {
   const { user } = useAuth();
   const hrAccess = isHrRole(user?.role);
-
-  const [assets, setAssets] = useState<any[]>([]);
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
 
   const [addOpen, setAddOpen] = useState(false);
   const [assignAsset, setAssignAsset] = useState<any>(null);
@@ -45,24 +43,24 @@ export default function AssetsPage() {
     notes: "",
   });
 
-  const loadData = async () => {
-    try {
+  const { data, loading, refresh } = useCachedData(
+    user ? `assets:${hrAccess ? "hr" : "emp"}` : null,
+    async () => {
       const [aRes, eRes] = await Promise.all([
         apiFetch<{ data: any[] }>("/assets"),
         hrAccess ? apiFetch<{ data: any[] }>("/employees") : Promise.resolve({ data: [] }),
       ]);
-      setAssets(aRes.data || []);
-      setEmployees(eRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load assets");
-    } finally {
-      setLoading(false);
-    }
-  };
+      return {
+        assets: aRes.data || [],
+        employees: eRes.data || [],
+      };
+    },
+    { enabled: Boolean(user) }
+  );
 
-  useEffect(() => {
-    if (user) loadData();
-  }, [user, hrAccess]);
+  const assets = data?.assets ?? [];
+  const employees = data?.employees ?? [];
+  const loadData = () => refresh({ silent: true });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,13 +137,12 @@ export default function AssetsPage() {
           )}
         </div>
 
+        {(!user || (loading && !data)) ? (
+          <TableSkeleton rows={6} cols={hrAccess ? 6 : 5} />
+        ) : (
         <Card className="border-border">
           <CardContent className="p-0 overflow-x-auto">
-            {loading ? (
-              <div className="flex justify-center py-14">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : assets.length === 0 ? (
+            {assets.length === 0 ? (
               <div className="py-14 text-center space-y-2">
                 <Laptop className="h-8 w-8 text-muted-foreground mx-auto" />
                 <p className="text-sm font-medium">No assets tracked yet</p>
@@ -221,6 +218,7 @@ export default function AssetsPage() {
             )}
           </CardContent>
         </Card>
+        )}
 
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogContent>

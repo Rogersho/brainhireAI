@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useMemo } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { CandidateLayout } from "@/components/CandidateLayout";
+import { CandidateDashboardSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -36,33 +38,26 @@ export default function CandidateDashboard() {
   const { user } = useAuth();
   const userId = user?.id;
 
-  const [applications, setApplications] = useState<any[]>([]);
-  const [allJobs, setAllJobs] = useState<any[]>([]);
-  const [profile, setProfile] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (userId) {
-      const fetchData = async () => {
-        try {
-          const [appData, jobData, profileData] = await Promise.all([
-            apiFetch<{ data: any[] }>(`/applicants`),
-            apiFetch<{ data: any[] }>(`/jobs`),
-            apiFetch<{ data: any }>(`/user/profile`).catch(() => ({ data: null })),
-          ]);
-
-          setApplications(appData.data || []);
-          setAllJobs(jobData.data || []);
-          setProfile(profileData.data || null);
-        } catch (e) {
-          console.error(e);
-        } finally {
-          setLoading(false);
-        }
+  const { data, loading } = useCachedData(
+    userId ? `candidate:dashboard:${userId}` : null,
+    async () => {
+      const [appData, jobData, profileData] = await Promise.all([
+        apiFetch<{ data: any[] }>(`/applicants`),
+        apiFetch<{ data: any[] }>(`/jobs`),
+        apiFetch<{ data: any }>(`/user/profile`).catch(() => ({ data: null })),
+      ]);
+      return {
+        applications: appData.data || [],
+        allJobs: jobData.data || [],
+        profile: profileData.data || null,
       };
-      fetchData();
-    }
-  }, [userId]);
+    },
+    { enabled: Boolean(userId) }
+  );
+
+  const applications = data?.applications ?? [];
+  const allJobs = data?.allJobs ?? [];
+  const profile = data?.profile ?? null;
 
   const jobsApplied = applications.length;
   const inReview = applications.filter(
@@ -129,12 +124,10 @@ export default function CandidateDashboard() {
     [chartData]
   );
 
-  if (loading) {
+  if (!userId || (loading && !data)) {
     return (
       <CandidateLayout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <CandidateDashboardSkeleton />
       </CandidateLayout>
     );
   }

@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { CardGridSkeleton } from "@/components/PageSkeletons";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Network, Users, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { Network, Users } from "lucide-react";
 
 interface OrgNode {
   id: string;
@@ -63,15 +64,11 @@ function OrgTreeBranch({ node, depth = 0 }: { node: OrgNode; depth?: number }) {
 }
 
 export default function OrgChartPage() {
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    apiFetch<{ data: any[] }>("/employees/org-chart")
-      .then((res) => setEmployees(res.data || []))
-      .catch((err) => toast.error(err.message || "Failed to load org chart"))
-      .finally(() => setLoading(false));
-  }, []);
+  const { data: employeesData, loading } = useCachedData<any[]>("employees:org-chart", async () => {
+    const res = await apiFetch<{ data: any[] }>("/employees/org-chart");
+    return res.data || [];
+  });
+  const employees = employeesData || [];
 
   const roots = useMemo(() => {
     const map = new Map<string, OrgNode>();
@@ -110,10 +107,8 @@ export default function OrgChartPage() {
 
         <Card className="border-border">
           <CardContent className="p-6">
-            {loading ? (
-              <div className="flex justify-center py-16">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
+            {loading && employees.length === 0 ? (
+              <CardGridSkeleton count={4} colsClass="grid-cols-1 md:grid-cols-2" />
             ) : roots.length === 0 ? (
               <div className="py-16 text-center space-y-2">
                 <Network className="h-8 w-8 text-muted-foreground mx-auto" />

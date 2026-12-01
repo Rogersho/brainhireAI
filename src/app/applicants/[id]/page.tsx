@@ -12,7 +12,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useAuth, isHrRole } from "@/context/AuthContext";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchApplicantById, updateApplicant } from "@/store/slices/applicantsSlice";
+import { fetchApplicantById, hydrateApplicantByIdFromCache, updateApplicant } from "@/store/slices/applicantsSlice";
+import { DetailPageSkeleton } from "@/components/PageSkeletons";
 import { toast } from "sonner";
 import { unwrapResult } from "@reduxjs/toolkit";
 
@@ -44,6 +45,7 @@ export default function CandidateProfilePage() {
 
   useEffect(() => {
     if (id) {
+      dispatch(hydrateApplicantByIdFromCache(id as string));
       dispatch(fetchApplicantById(id as string));
     }
   }, [id, dispatch]);
@@ -93,8 +95,23 @@ export default function CandidateProfilePage() {
     toast.success("Resume downloaded as text file");
   };
 
-  if (appStatus === 'loading') return <DashboardLayout><div className="p-8 text-center text-muted-foreground">Loading candidate profile...</div></DashboardLayout>;
-  if (!candidate) return <DashboardLayout><div className="p-8 text-center text-muted-foreground">Candidate not found.</div></DashboardLayout>;
+  const isCurrentCandidateMatch =
+    candidate && (candidate._id === id || candidate.id === id);
+
+  if (!isCurrentCandidateMatch && appStatus !== 'failed') {
+    return (
+      <DashboardLayout>
+        <DetailPageSkeleton />
+      </DashboardLayout>
+    );
+  }
+  if (!isCurrentCandidateMatch) {
+    return (
+      <DashboardLayout>
+        <div className="p-8 text-center text-muted-foreground">Candidate not found.</div>
+      </DashboardLayout>
+    );
+  }
 
   const initials = candidate.name.split(" ").map((n: string) => n[0]).join("");
 

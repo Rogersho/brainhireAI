@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useAuth, isHrRole } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,16 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { BookOpen, Megaphone, Plus, CheckCircle, Trash2, Loader2 } from "lucide-react";
+import { BookOpen, Megaphone, Plus, CheckCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function PoliciesPage() {
   const { user } = useAuth();
   const hrAccess = isHrRole(user?.role);
-
-  const [policies, setPolicies] = useState<any[]>([]);
-  const [announcements, setAnnouncements] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
 
   const [polOpen, setPolOpen] = useState(false);
   const [annOpen, setAnnOpen] = useState(false);
@@ -52,24 +50,20 @@ export default function PoliciesPage() {
     isPinned: false,
   });
 
-  const loadAll = async () => {
-    try {
-      const [pRes, aRes] = await Promise.all([
-        apiFetch<{ data: any[] }>("/communications/policies"),
-        apiFetch<{ data: any[] }>("/communications/announcements"),
-      ]);
-      setPolicies(pRes.data || []);
-      setAnnouncements(aRes.data || []);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load policies & announcements");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, refresh } = useCachedData("communications:policies-news", async () => {
+    const [pRes, aRes] = await Promise.all([
+      apiFetch<{ data: any[] }>("/communications/policies"),
+      apiFetch<{ data: any[] }>("/communications/announcements"),
+    ]);
+    return {
+      policies: pRes.data || [],
+      announcements: aRes.data || [],
+    };
+  });
 
-  useEffect(() => {
-    loadAll();
-  }, []);
+  const policies = data?.policies ?? [];
+  const announcements = data?.announcements ?? [];
+  const loadAll = () => refresh({ silent: true });
 
   const handlePublishPolicy = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,10 +131,8 @@ export default function PoliciesPage() {
           )}
         </div>
 
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
+        {loading && !data ? (
+          <ListSkeleton rows={4} />
         ) : (
           <Tabs defaultValue="policies">
             <TabsList>

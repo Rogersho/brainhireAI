@@ -14,9 +14,10 @@ import {
   RefreshCw,
   Bell,
 } from "lucide-react";
-import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { apiFetch } from "@/lib/api";
+import { useCachedData } from "@/hooks/useCachedData";
+import { ListSkeleton } from "@/components/PageSkeletons";
 
 const iconMap: Record<string, React.ReactNode> = {
   Brain: <Brain className="h-5 w-5" />,
@@ -39,37 +40,27 @@ interface Notification {
 }
 
 export default function CandidateAlertsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data,
+    setData,
+    loading,
+    isRevalidating,
+    error,
+    refresh,
+  } = useCachedData<Notification[]>("candidate:alerts", async () => {
+    const res = await apiFetch<{ success: boolean; data: Notification[] }>('/notifications');
+    if (!res.success) throw new Error('Failed to load alerts');
+    return res.data || [];
+  });
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  const fetchNotifications = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await apiFetch<{ success: boolean; data: Notification[] }>('/notifications');
-      if (data.success) {
-        setNotifications(data.data);
-      } else {
-        setError('Failed to load alerts');
-      }
-    } catch (err: any) {
-      setError('Error loading alerts');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const notifications = data ?? [];
+  const fetchNotifications = () => refresh({ silent: Boolean(data) });
 
   const markAsRead = async (id: string) => {
     const notification = notifications.find(n => n.id === id);
     if (!notification || notification.read) return;
 
-    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+    setData(prev => (prev ?? []).map(n => n.id === id ? { ...n, read: true } : n));
 
     try {
       await apiFetch(`/notifications/${id}`, {
@@ -85,7 +76,7 @@ export default function CandidateAlertsPage() {
     const unreadIds = notifications.filter(n => !n.read).map(n => n.id);
     if (unreadIds.length === 0) return;
 
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    setData(prev => (prev ?? []).map(n => ({ ...n, read: true })));
 
     try {
       await Promise.all(unreadIds.map(id => 
@@ -124,9 +115,9 @@ export default function CandidateAlertsPage() {
               variant="outline"
               size="sm"
               onClick={fetchNotifications}
-              disabled={loading}
+              disabled={loading || isRevalidating}
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`h-4 w-4 ${loading || isRevalidating ? 'animate-spin' : ''}`} />
             </Button>
           </div>
         </div>
@@ -139,14 +130,8 @@ export default function CandidateAlertsPage() {
           </Card>
         )}
 
-        {loading ? (
-           <div className="space-y-3">
-             {[1, 2, 3].map(i => (
-               <Card key={i} className="animate-pulse border-border">
-                  <CardContent className="p-4 h-20 bg-muted/20" />
-               </Card>
-             ))}
-           </div>
+        {loading && !data ? (
+          <ListSkeleton rows={4} />
         ) : notifications.length === 0 ? (
           <Card className="border-border border-dashed">
             <CardContent className="p-12 text-center text-muted-foreground">

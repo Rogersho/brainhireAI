@@ -1,6 +1,7 @@
 "use client";
 
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { DashboardSkeleton } from "@/components/PageSkeletons";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Users, UserCheck, UserX, Brain, Briefcase, TrendingUp } from "lucide-react";
 import {
@@ -17,8 +18,8 @@ import {
 } from "recharts";
 import { useEffect, useMemo, useState } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { fetchMyJobs, updateJob, deleteJob } from "@/store/slices/jobsSlice";
-import { fetchApplicants } from "@/store/slices/applicantsSlice";
+import { fetchMyJobs, hydrateJobsFromCache, updateJob, deleteJob } from "@/store/slices/jobsSlice";
+import { fetchApplicants, hydrateApplicantsFromCache } from "@/store/slices/applicantsSlice";
 import {
   Dialog,
   DialogContent,
@@ -57,9 +58,17 @@ export default function Dashboard() {
   const { items: applicants, status: appStatus } = useAppSelector((state) => state.applicants);
 
   useEffect(() => {
-    if (jobsStatus === "idle") dispatch(fetchMyJobs());
-    if (appStatus === "idle") dispatch(fetchApplicants());
-  }, [jobsStatus, appStatus, dispatch]);
+    dispatch(hydrateJobsFromCache("jobs:mine"));
+    dispatch(hydrateApplicantsFromCache("applicants:all"));
+    dispatch(fetchMyJobs());
+    dispatch(fetchApplicants());
+  }, [dispatch]);
+
+  const isColdLoading =
+    (jobsStatus === "loading" || jobsStatus === "idle") &&
+    (appStatus === "loading" || appStatus === "idle") &&
+    jobs.length === 0 &&
+    applicants.length === 0;
 
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -245,6 +254,14 @@ export default function Dashboard() {
   const recentApplicantsDynamic = [...applicants]
     .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 5);
+
+  if (isColdLoading) {
+    return (
+      <DashboardLayout>
+        <DashboardSkeleton />
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>
