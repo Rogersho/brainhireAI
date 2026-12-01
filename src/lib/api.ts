@@ -7,7 +7,7 @@ const TOKEN_STORAGE_KEY = "brainhire_access_token";
  * Defaults to '/api' (proxied to Express via next.config.ts rewrites for same-origin HttpOnly cookies),
  * or uses NEXT_PUBLIC_API_URL when explicitly set.
  */
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/+$/, "");
 
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;

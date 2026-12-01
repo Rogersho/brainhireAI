@@ -3,9 +3,9 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, RefreshCcw } from "lucide-react";
+import { BrandLogo } from "@/components/BrandLogo";
 
-export default function Error({
+export default function GlobalError({
   error,
   reset,
 }: {
@@ -13,26 +13,24 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error(error);
+    console.error("Application error boundary:", error);
   }, [error]);
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center bg-background px-4 text-center">
-      <div className="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-destructive/10">
-        <AlertCircle className="h-10 w-10 text-destructive" />
+    <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 text-center">
+      <div className="mb-8">
+        <BrandLogo size="lg" />
       </div>
-      <h1 className="text-4xl font-heading font-bold text-foreground mb-4">
-        Something went wrong!
+      <h1 className="font-heading text-2xl font-bold text-foreground">
+        Something went wrong
       </h1>
-      <p className="text-muted-foreground max-w-md mx-auto mb-8">
-        We encountered an unexpected error. Please try refreshing the page or navigating back home.
+      <p className="text-sm text-muted-foreground mt-2 max-w-md">
+        An unexpected error occurred while loading this page. Try refreshing or returning to the dashboard.
       </p>
-      <div className="flex gap-4 items-center justify-center">
-        <Button variant="outline" onClick={() => reset()}>
-          <RefreshCcw className="mr-2 h-4 w-4" /> Try Again
-        </Button>
-        <Button asChild>
-          <Link href="/">Back to Safety</Link>
+      <div className="flex items-center gap-3 mt-6">
+        <Button onClick={reset}>Try Again</Button>
+        <Button variant="outline" asChild>
+          <Link href="/">Back Home</Link>
         </Button>
       </div>
     </div>
