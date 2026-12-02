@@ -24,6 +24,11 @@ export const env = {
     .filter(Boolean),
   nvidiaApiBaseUrl: (process.env.NVIDIA_API_BASE_URL || 'https://integrate.api.nvidia.com/v1').replace(/\/+$/, ''),
   nvidiaModel: process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b',
+  geminiApiKeys: (process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '')
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean),
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
   s3: {
     endpoint: process.env.AWS_ENDPOINT_URL_S3 || '',
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',

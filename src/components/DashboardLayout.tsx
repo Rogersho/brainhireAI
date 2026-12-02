@@ -48,6 +48,14 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AiAssistantWidget } from "@/components/AiAssistantWidget";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface NavSection {
   label: string;
@@ -56,7 +64,7 @@ interface NavSection {
 
 function AppSidebar() {
   const { state } = useSidebar();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const collapsed = state === "collapsed";
 
   const hrAccess = isHrRole(user?.role);
@@ -70,7 +78,6 @@ function AppSidebar() {
           ? [{ title: "Dashboard", url: "/hiringWorkspace/dashboard", icon: LayoutDashboard, exact: true }]
           : []),
         ...(hrAccess ? [{ title: "HR Analytics", url: "/hrWorkspace/analytics", icon: BarChart3 }] : []),
-        { title: "Notifications", url: "/notifications", icon: Bell },
       ],
     },
     {
@@ -145,10 +152,9 @@ function AppSidebar() {
           url: hrAccess ? "/hrWorkspace/helpdesk" : "/employeeWorkspace/helpdesk",
           icon: LifeBuoy,
         },
-        { title: "Settings", url: "/settings", icon: Settings },
       ],
     },
-  ];
+  ].filter((section) => section.items.length > 0);
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">
@@ -183,29 +189,13 @@ function AppSidebar() {
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
-
-        <div className="mt-auto p-4">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild>
-                <button
-                  onClick={() => logout("/")}
-                  className="text-muted-foreground hover:text-foreground inline-flex items-center w-full focus:outline-none"
-                >
-                  <LogOut className="mr-2 h-4 w-4 shrink-0" />
-                  {!collapsed && <span>Log out</span>}
-                </button>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </div>
       </SidebarContent>
     </Sidebar>
   );
 }
 
 export function DashboardLayout({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const initials = user?.name ? user.name.substring(0, 2).toUpperCase() : "HR";
 
   return (
@@ -224,9 +214,34 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             )}
             <ThemeToggle />
             <NotificationBell />
-            <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-sm font-bold border border-primary/20">
-              {initials}
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-sm font-bold border border-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {initials}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="font-normal">
+                  <p className="text-sm font-medium leading-none truncate">{user?.name || "Account"}</p>
+                  <p className="text-xs text-muted-foreground mt-1 truncate">{user?.email}</p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/notifications" className="cursor-pointer">
+                    <Bell className="mr-2 h-4 w-4" /> Notifications
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/settings" className="cursor-pointer">
+                    <Settings className="mr-2 h-4 w-4" /> Settings
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => logout("/")} className="cursor-pointer text-destructive">
+                  <LogOut className="mr-2 h-4 w-4" /> Log out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-6 md:p-8">{children}</main>

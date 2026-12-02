@@ -18,6 +18,58 @@ interface NvidiaChatCompletionResponse {
   };
 }
 
+const REQUEST_TIMEOUT_MS = 20_000;
+const MAX_ATTEMPTS_PER_KEY = 3; // 1 initial try + 2 retries
+const RETRY_BASE_DELAY_MS = 500;
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Runs `attempt` with a hard timeout, retrying with exponential backoff on
+ * timeouts and on the handful of HTTP statuses that are safe to retry
+ * (rate limits, upstream/server hiccups) — never on 4xx auth/validation errors. */
+async function withRetryAndTimeout(
+  attempt: (signal: AbortSignal) => Promise<Response>,
+  describeFailure: (status: number, body: string) => string
+): Promise<Response> {
+  let lastError: unknown = null;
+
+  for (let attemptNumber = 1; attemptNumber <= MAX_ATTEMPTS_PER_KEY; attemptNumber++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await attempt(controller.signal);
+      clearTimeout(timer);
+
+      if (response.ok) return response;
+
+      const bodyText = await response.text().catch(() => '');
+      if (isRetryableStatus(response.status) && attemptNumber < MAX_ATTEMPTS_PER_KEY) {
+        lastError = new Error(describeFailure(response.status, bodyText));
+        await sleep(RETRY_BASE_DELAY_MS * 2 ** (attemptNumber - 1));
+        continue;
+      }
+      throw new Error(describeFailure(response.status, bodyText));
+    } catch (err) {
+      clearTimeout(timer);
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      if (isAbort && attemptNumber < MAX_ATTEMPTS_PER_KEY) {
+        lastError = new Error('Request timed out');
+        await sleep(RETRY_BASE_DELAY_MS * 2 ** (attemptNumber - 1));
+        continue;
+      }
+      throw isAbort ? new Error('Request timed out') : err;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Request failed after retries');
+}
+
 async function callNvidiaChat(
   messages: ChatMessage[],
   options: { temperature?: number; maxTokens?: number } = {}
@@ -30,25 +82,25 @@ async function callNvidiaChat(
 
   for (const apiKey of env.nvidiaApiKeys) {
     try {
-      const response = await fetch(`${env.nvidiaApiBaseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: env.nvidiaModel,
-          messages,
-          temperature: options.temperature ?? 0.2,
-          max_tokens: options.maxTokens ?? 2048,
-          chat_template_kwargs: { enable_thinking: false },
-        }),
-      });
-
-      if (!response.ok) {
-        const errText = await response.text().catch(() => '');
-        throw new Error(`NVIDIA API error (${response.status}): ${errText.slice(0, 300)}`);
-      }
+      const response = await withRetryAndTimeout(
+        (signal) =>
+          fetch(`${env.nvidiaApiBaseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: env.nvidiaModel,
+              messages,
+              temperature: options.temperature ?? 0.2,
+              max_tokens: options.maxTokens ?? 2048,
+              chat_template_kwargs: { enable_thinking: false },
+            }),
+            signal,
+          }),
+        (status, body) => `NVIDIA API error (${status}): ${body.slice(0, 300)}`
+      );
 
       const payload = (await response.json()) as NvidiaChatCompletionResponse;
       const msg = payload.choices?.[0]?.message;
@@ -63,9 +115,105 @@ async function callNvidiaChat(
     }
   }
 
-  throw new Error(
-    (lastError as Error)?.message || 'AI service is temporarily unavailable. Please try again later.'
-  );
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('AI service is temporarily unavailable. Please try again later.');
+}
+
+interface GeminiGenerateContentResponse {
+  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  error?: { message?: string };
+}
+
+/** Fallback provider — only reached once every NVIDIA key has exhausted its retries. */
+async function callGeminiChat(
+  messages: ChatMessage[],
+  options: { temperature?: number; maxTokens?: number } = {}
+): Promise<string> {
+  if (env.geminiApiKeys.length === 0) {
+    throw new Error('GEMINI_API_KEYS is not configured on the backend server.');
+  }
+
+  const systemText = messages
+    .filter((m) => m.role === 'system')
+    .map((m) => m.content)
+    .join('\n\n');
+  const contents = messages
+    .filter((m) => m.role !== 'system')
+    .map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+  let lastError: unknown = null;
+
+  for (const apiKey of env.geminiApiKeys) {
+    try {
+      const response = await withRetryAndTimeout(
+        (signal) =>
+          fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${env.geminiModel}:generateContent?key=${apiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents,
+                ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+                generationConfig: {
+                  temperature: options.temperature ?? 0.2,
+                  maxOutputTokens: options.maxTokens ?? 2048,
+                },
+              }),
+              signal,
+            }
+          ),
+        (status, body) => `Gemini API error (${status}): ${body.slice(0, 300)}`
+      );
+
+      const payload = (await response.json()) as GeminiGenerateContentResponse;
+      const content = payload.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('');
+      if (!content) {
+        throw new Error('Empty response returned from Gemini AI model.');
+      }
+      return content;
+    } catch (err) {
+      console.error(`[Gemini AI] Key ${apiKey.slice(0, 10)}... failed:`, (err as Error)?.message);
+      lastError = err;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Gemini fallback is temporarily unavailable.');
+}
+
+/**
+ * Single entry point every AI feature in this file calls through: NVIDIA first
+ * (with per-key retry + timeout already built in), and only once every NVIDIA
+ * key is exhausted, Gemini as the last resort — so a provider outage degrades
+ * response quality/cost instead of breaking the feature outright.
+ */
+async function callChatModel(
+  messages: ChatMessage[],
+  options: { temperature?: number; maxTokens?: number } = {}
+): Promise<string> {
+  try {
+    return await callNvidiaChat(messages, options);
+  } catch (nvidiaErr) {
+    if (env.geminiApiKeys.length === 0) {
+      throw nvidiaErr;
+    }
+    console.warn(
+      '[AI fallback] NVIDIA exhausted, falling back to Gemini:',
+      (nvidiaErr as Error)?.message
+    );
+    try {
+      return await callGeminiChat(messages, options);
+    } catch (geminiErr) {
+      console.error('[AI fallback] Gemini fallback also failed:', (geminiErr as Error)?.message);
+      throw nvidiaErr;
+    }
+  }
 }
 
 function parseJsonResponse<T>(raw: string): T {
@@ -134,7 +282,7 @@ Candidate: ${candidateData.name} - ${candidateData.role}
 Known Skills: ${candidateData.skills.join(', ') || 'None listed'}
 Resume / Details: ${candidateData.experience}`;
 
-  const raw = await callNvidiaChat([
+  const raw = await callChatModel([
     {
       role: 'system',
       content: 'You are an expert technical recruiter AI. Always respond with strict valid JSON only.',
@@ -189,7 +337,7 @@ Return STRICT JSON ONLY (no markdown, no extra text):
 RESUME:
 ${resumeText.slice(0, 8000)}`;
 
-  const raw = await callNvidiaChat([
+  const raw = await callChatModel([
     {
       role: 'system',
       content: 'You are a career analysis AI. Always respond with strict valid JSON only.',
@@ -244,7 +392,7 @@ Return a STRICT JSON ARRAY ONLY (no markdown, no extra text):
 
 Sort by matchPercentage descending. If no good matches, return [].`;
 
-  const raw = await callNvidiaChat([
+  const raw = await callChatModel([
     {
       role: 'system',
       content: 'You are an expert recruiter AI. Always respond with a strict valid JSON array only.',
@@ -276,7 +424,7 @@ Return STRICT JSON ONLY:
   "skills": ["skill1", "skill2", "skill3", "skill4", "skill5", "skill6"]
 }`;
 
-  const raw = await callNvidiaChat([
+  const raw = await callChatModel([
     {
       role: 'system',
       content: 'You are an expert HR copywriter. Always respond with strict valid JSON only.',
@@ -311,7 +459,7 @@ Return STRICT JSON ARRAY ONLY:
   }
 ]`;
 
-  const raw = await callNvidiaChat([
+  const raw = await callChatModel([
     {
       role: 'system',
       content: 'You are a structured interviewing expert. Always respond with a strict valid JSON array only.',
@@ -344,7 +492,7 @@ Benefits Summary: ${input.benefits || 'Standard company benefits package includi
 
 Keep it concise, professional, and ready to send.`;
 
-  return callNvidiaChat([
+  return callChatModel([
     {
       role: 'system',
       content: 'You are an experienced HR director drafting clear, warm, concise employment offer letters.',
@@ -371,7 +519,7 @@ Goals Progress: ${input.goalsSummary || 'None linked'}
 
 Highlight key achievements, alignment between self and manager feedback, and one concrete growth focus for the next cycle. Plain text only.`;
 
-  return callNvidiaChat([
+  return callChatModel([
     { role: 'system', content: 'You are an objective People Operations partner writing clear, fair performance review summaries.' },
     { role: 'user', content: prompt },
   ]);
@@ -439,7 +587,7 @@ Return STRICT JSON ONLY matching this exact schema (no markdown, no extra commen
   }
 }`;
 
-  const raw = await callNvidiaChat([
+  const raw = await callChatModel([
     { role: 'system', content: systemPrompt },
     ...input.history,
     { role: 'user', content: input.message },
@@ -486,7 +634,7 @@ ${JSON.stringify(metrics, null, 2)}
 
 Cover workforce health, recruiting momentum, attendance/leave trends, payroll/expense highlights, and 2 actionable HR recommendations.`;
 
-  return callNvidiaChat([
+  return callChatModel([
     { role: 'system', content: 'You are a Chief People Officer writing a concise executive HR briefing based strictly on real data.' },
     { role: 'user', content: prompt },
   ]);
