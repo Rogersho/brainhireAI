@@ -24,10 +24,12 @@ export async function getAssets(
 ): Promise<void> {
   try {
     const user = req.user!;
+    const onlyMe = req.query.scope === 'me';
+
     const params: unknown[] = [];
     let where = '';
 
-    if (!isHrRole(user.role)) {
+    if (onlyMe || !isHrRole(user.role)) {
       const empRes = await query<{ id: string }>(
         'SELECT id FROM employees WHERE user_id = $1 LIMIT 1',
         [user.id]

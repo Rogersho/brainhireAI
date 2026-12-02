@@ -26,6 +26,7 @@ import {
   BookOpen,
   LifeBuoy,
   BarChart3,
+  Heart,
 } from "lucide-react";
 import {
   SidebarProvider,
@@ -45,6 +46,7 @@ import { NavLink } from "@/components/NavLink";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { BrandLogo } from "@/components/BrandLogo";
+import { AiAssistantWidget } from "@/components/AiAssistantWidget";
 import { Badge } from "@/components/ui/badge";
 
 interface NavSection {
@@ -65,41 +67,61 @@ function AppSidebar() {
       label: "Overview",
       items: [
         ...(hiringAccess
-          ? [{ title: "Dashboard", url: "/dashboard", icon: LayoutDashboard, exact: true }]
+          ? [{ title: "Dashboard", url: "/hiringWorkspace/dashboard", icon: LayoutDashboard, exact: true }]
           : []),
-        ...(hrAccess ? [{ title: "HR Analytics", url: "/analytics", icon: BarChart3 }] : []),
+        ...(hrAccess ? [{ title: "HR Analytics", url: "/hrWorkspace/analytics", icon: BarChart3 }] : []),
         { title: "Notifications", url: "/notifications", icon: Bell },
       ],
     },
     {
-      label: "People",
+      label: "My Workspace",
       items: [
-        { title: "Employees", url: "/employees", icon: UserCheck },
-        { title: "Org Chart", url: "/org-chart", icon: Network },
-        ...(hrAccess ? [{ title: "Onboarding", url: "/onboarding", icon: ClipboardCheck }] : []),
-        { title: "Performance", url: "/performance", icon: Target },
+        { title: "My Dashboard", url: "/employeeWorkspace/dashboard", icon: LayoutDashboard, exact: true },
+        { title: "Attendance", url: "/employeeWorkspace/attendance", icon: Clock },
+        { title: "Leave & PTO", url: "/employeeWorkspace/leave", icon: CalendarDays },
+        { title: "Payroll", url: "/employeeWorkspace/payroll", icon: Wallet },
+        { title: "Performance", url: "/employeeWorkspace/performance", icon: Target },
+        { title: "Expenses", url: "/employeeWorkspace/expenses", icon: Receipt },
+        { title: "Assets", url: "/employeeWorkspace/assets", icon: Laptop },
+        { title: "Directory", url: "/employeeWorkspace/directory", icon: UserCheck },
+        { title: "Org Chart", url: "/employeeWorkspace/org-chart", icon: Network },
+        { title: "Engagement", url: "/employeeWorkspace/engagement", icon: Heart },
       ],
     },
-    {
-      label: "Operations",
-      items: [
-        { title: "Attendance", url: "/attendance", icon: Clock },
-        { title: "Leave & PTO", url: "/leave", icon: CalendarDays },
-        { title: "Payroll", url: "/payroll", icon: Wallet },
-        { title: "Expenses", url: "/expenses", icon: Receipt },
-        { title: "Assets", url: "/assets", icon: Laptop },
-      ],
-    },
+    ...(hrAccess
+      ? [
+          {
+            label: "People (HR)",
+            items: [
+              { title: "Employees", url: "/hrWorkspace/employees", icon: UserCheck },
+              { title: "Org Chart", url: "/hrWorkspace/org-chart", icon: Network },
+              { title: "Onboarding", url: "/hrWorkspace/onboarding", icon: ClipboardCheck },
+              { title: "Performance", url: "/hrWorkspace/performance", icon: Target },
+              { title: "Engagement", url: "/hrWorkspace/engagement", icon: Heart },
+            ],
+          },
+          {
+            label: "Operations (HR)",
+            items: [
+              { title: "Attendance", url: "/hrWorkspace/attendance", icon: Clock },
+              { title: "Leave & PTO", url: "/hrWorkspace/leave", icon: CalendarDays },
+              { title: "Payroll", url: "/hrWorkspace/payroll", icon: Wallet },
+              { title: "Expenses", url: "/hrWorkspace/expenses", icon: Receipt },
+              { title: "Assets", url: "/hrWorkspace/assets", icon: Laptop },
+            ],
+          },
+        ]
+      : []),
     ...(hiringAccess
       ? [
           {
             label: "Recruitment",
             items: [
               { title: "Jobs", url: "/jobs", icon: Briefcase },
-              { title: "Applicants", url: "/applicants", icon: Users },
-              { title: "AI Screening", url: "/screening", icon: Brain },
-              { title: "Interviews", url: "/interviews", icon: CalendarClock },
-              ...(hrAccess ? [{ title: "Offers", url: "/offers", icon: FileSignature }] : []),
+              { title: "Applicants", url: "/hiringWorkspace/applicants", icon: Users },
+              { title: "AI Screening", url: "/hiringWorkspace/screening", icon: Brain },
+              { title: "Interviews", url: "/hiringWorkspace/interviews", icon: CalendarClock },
+              ...(hrAccess ? [{ title: "Offers", url: "/hrWorkspace/offers", icon: FileSignature }] : []),
             ],
           },
         ]
@@ -112,9 +134,17 @@ function AppSidebar() {
     {
       label: "Company",
       items: [
-        ...(hrAccess ? [{ title: "Organization", url: "/organization", icon: Building2 }] : []),
-        { title: "Policies & News", url: "/policies", icon: BookOpen },
-        { title: "HR Helpdesk", url: "/helpdesk", icon: LifeBuoy },
+        ...(hrAccess ? [{ title: "Organization", url: "/hrWorkspace/organization", icon: Building2 }] : []),
+        {
+          title: "Policies & News",
+          url: hrAccess ? "/hrWorkspace/policies" : "/employeeWorkspace/policies",
+          icon: BookOpen,
+        },
+        {
+          title: "HR Helpdesk",
+          url: hrAccess ? "/hrWorkspace/helpdesk" : "/employeeWorkspace/helpdesk",
+          icon: LifeBuoy,
+        },
         { title: "Settings", url: "/settings", icon: Settings },
       ],
     },
@@ -201,6 +231,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
         </header>
         <main className="flex-1 overflow-y-auto p-6 md:p-8">{children}</main>
       </SidebarInset>
+      <AiAssistantWidget />
     </SidebarProvider>
   );
 }

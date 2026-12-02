@@ -20,10 +20,11 @@ export async function getTickets(
 ): Promise<void> {
   try {
     const user = req.user!;
+    const onlyMe = req.query.scope === 'me';
     const params: unknown[] = [];
     let where = '';
 
-    if (!isHrRole(user.role)) {
+    if (onlyMe || !isHrRole(user.role)) {
       const empRes = await query<{ id: string }>('SELECT id FROM employees WHERE user_id = $1 LIMIT 1', [
         user.id,
       ]);
@@ -60,6 +61,7 @@ export async function getTickets(
         subject: r.subject,
         description: r.description,
         status: r.status,
+        assignedTo: r.assigned_to || null,
         assignedToName: r.assigned_to_name || null,
         messageCount: r.message_count || 0,
         createdAt: r.created_at,
@@ -104,6 +106,21 @@ export async function createTicket(
   }
 }
 
+export async function getAgents(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const result = await query(
+      `SELECT id, name FROM users WHERE role IN ('Admin', 'HRManager') AND is_active = TRUE ORDER BY name ASC`
+    );
+    res.json({ success: true, data: result.rows });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function updateTicket(
   req: Request,
   res: Response,
@@ -115,17 +132,32 @@ export async function updateTicket(
       res.status(400).json({ success: false, error: 'Invalid ticket ID' });
       return;
     }
-    const { status, priority } = req.body;
+    const { status, priority, assignedTo } = req.body as {
+      status?: string;
+      priority?: string;
+      assignedTo?: string | null;
+    };
     const resolvedAt = status === 'Resolved' || status === 'Closed' ? new Date() : null;
+    // Explicit assignedTo (including null, to unassign) wins; otherwise the first
+    // HR responder to touch an unassigned ticket auto-claims it, as before.
+    const explicitAssignment = Object.prototype.hasOwnProperty.call(req.body, 'assignedTo');
 
     await query(
       `UPDATE hr_tickets
        SET status = COALESCE($1, status),
            priority = COALESCE($2, priority),
-           assigned_to = COALESCE(assigned_to, $3),
-           resolved_at = COALESCE($4, resolved_at)
-       WHERE id = $5`,
-      [status ?? null, priority ?? null, req.user!.id, resolvedAt, id]
+           assigned_to = CASE WHEN $3 THEN $4 ELSE COALESCE(assigned_to, $5) END,
+           resolved_at = COALESCE($6, resolved_at)
+       WHERE id = $7`,
+      [
+        status ?? null,
+        priority ?? null,
+        explicitAssignment,
+        assignedTo ?? null,
+        req.user!.id,
+        resolvedAt,
+        id,
+      ]
     );
     res.json({ success: true, message: 'Ticket updated.' });
   } catch (err) {

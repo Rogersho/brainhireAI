@@ -273,10 +273,19 @@ export async function getCorrections(
 ): Promise<void> {
   try {
     const user = req.user!;
+    const onlyMe = req.query.me === 'true';
     const params: unknown[] = [];
     let where = '';
 
-    if (!isHrRole(user.role)) {
+    if (onlyMe) {
+      const emp = await getEmployeeForUser(user.id);
+      if (!emp) {
+        res.json({ success: true, data: [] });
+        return;
+      }
+      params.push(emp.id);
+      where = 'WHERE c.employee_id = $1';
+    } else if (!isHrRole(user.role)) {
       const emp = await getEmployeeForUser(user.id);
       if (!emp) {
         res.json({ success: true, data: [] });

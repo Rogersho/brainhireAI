@@ -98,7 +98,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 28% 10%;
 
-    --primary: 222 28% 12%;
+    --primary: 262 83% 58%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 220 14% 96%;
@@ -107,26 +107,26 @@
     --muted: 220 14% 96%;
     --muted-foreground: 220 10% 44%;
 
-    --accent: 220 14% 94%;
-    --accent-foreground: 222 28% 12%;
+    --accent: 262 60% 95%;
+    --accent-foreground: 262 83% 30%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 220 13% 90%;
     --input: 220 13% 88%;
-    --ring: 222 28% 12%;
+    --ring: 262 83% 58%;
 
     --radius: 0.5rem;
 
     --sidebar-background: 0 0% 99%;
     --sidebar-foreground: 222 28% 12%;
-    --sidebar-primary: 222 28% 12%;
+    --sidebar-primary: 262 83% 58%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 14% 95%;
-    --sidebar-accent-foreground: 222 28% 12%;
+    --sidebar-accent: 262 60% 96%;
+    --sidebar-accent-foreground: 262 83% 30%;
     --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 222 28% 12%;
+    --sidebar-ring: 262 83% 58%;
 
     --success: 152 60% 38%;
     --success-foreground: 0 0% 100%;
@@ -146,7 +146,7 @@
     --popover: 222 22% 10%;
     --popover-foreground: 210 20% 96%;
 
-    --primary: 0 0% 98%;
+    --primary: 262 83% 66%;
     --primary-foreground: 222 28% 10%;
 
     --secondary: 222 18% 15%;
@@ -155,24 +155,24 @@
     --muted: 222 18% 14%;
     --muted-foreground: 215 14% 62%;
 
-    --accent: 222 18% 16%;
-    --accent-foreground: 210 20% 96%;
+    --accent: 262 30% 18%;
+    --accent-foreground: 262 60% 92%;
 
     --destructive: 0 62% 48%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 222 16% 18%;
     --input: 222 16% 20%;
-    --ring: 0 0% 92%;
+    --ring: 262 83% 66%;
 
     --sidebar-background: 222 24% 8%;
     --sidebar-foreground: 210 20% 95%;
-    --sidebar-primary: 0 0% 98%;
-    --sidebar-primary-foreground: 222 28% 10%;
-    --sidebar-accent: 222 18% 14%;
-    --sidebar-accent-foreground: 210 20% 95%;
+    --sidebar-primary: 262 83% 66%;
+    --sidebar-primary-foreground: 222 24% 8%;
+    --sidebar-accent: 262 40% 20%;
+    --sidebar-accent-foreground: 262 60% 92%;
     --sidebar-border: 222 16% 16%;
-    --sidebar-ring: 0 0% 92%;
+    --sidebar-ring: 262 83% 66%;
 
     --success: 152 55% 45%;
     --success-foreground: 0 0% 100%;

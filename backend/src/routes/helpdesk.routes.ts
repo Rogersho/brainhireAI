@@ -6,6 +6,7 @@ import {
   updateTicket,
   getTicketMessages,
   addTicketMessage,
+  getAgents,
 } from '../controllers/helpdesk.controller.js';
 import { authenticate, requireRole, HR_ROLES, INTERNAL_ROLES } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
@@ -25,6 +26,7 @@ const ticketSchema = z.object({
 const updateSchema = z.object({
   status: z.enum(['Open', 'In Progress', 'Waiting on Employee', 'Resolved', 'Closed']).optional(),
   priority: z.enum(['Low', 'Medium', 'High', 'Urgent']).optional(),
+  assignedTo: z.string().uuid().nullable().optional(),
 });
 
 const messageSchema = z.object({
@@ -32,6 +34,7 @@ const messageSchema = z.object({
   isInternalNote: z.boolean().optional().default(false),
 });
 
+router.get('/agents', authenticate, requireRole(...HR_ROLES), getAgents);
 router.get('/tickets', authenticate, requireRole(...INTERNAL_ROLES), getTickets);
 router.post('/tickets', authenticate, requireRole(...INTERNAL_ROLES), validateBody(ticketSchema), createTicket);
 router.patch('/tickets/:id', authenticate, requireRole(...HR_ROLES), validateBody(updateSchema), updateTicket);

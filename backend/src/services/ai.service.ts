@@ -377,6 +377,109 @@ Highlight key achievements, alignment between self and manager feedback, and one
   ]);
 }
 
+export interface AssistantLeaveAction {
+  type: 'request_leave';
+  leaveTypeId: string;
+  leaveTypeName: string;
+  startDate: string;
+  endDate: string;
+  isHalfDay: boolean;
+  reason: string;
+}
+
+export interface AssistantReply {
+  reply: string;
+  action: AssistantLeaveAction | null;
+}
+
+/**
+ * Answers an employee's question using only the real data handed in `context`
+ * (their own leave balances, today's attendance, upcoming holidays, company
+ * policies) — never invents figures. When the person is clearly asking to book
+ * leave, resolves the leave type to a real id from `context.leaveTypes` so the
+ * caller can hand the action straight to the existing `/leave/requests` POST
+ * endpoint on confirmation, instead of this service mutating anything itself.
+ */
+export async function answerAssistantQuery(input: {
+  message: string;
+  history: ChatMessage[];
+  context: {
+    today: string;
+    employeeName: string;
+    jobTitle: string;
+    leaveBalances: Array<{ leaveTypeId: string; leaveTypeName: string; remainingDays: number }>;
+    leaveTypes: Array<{ id: string; name: string }>;
+    todayAttendance: { clockedIn: boolean; clockedOut: boolean } | null;
+    upcomingHolidays: Array<{ name: string; date: string }>;
+    pendingLeaveRequests: Array<{ leaveTypeName: string; startDate: string; endDate: string; status: string }>;
+    policies: Array<{ title: string; category: string; summary: string }>;
+  };
+}): Promise<AssistantReply> {
+  const systemPrompt = `You are the HR assistant for this company, answering ${input.context.employeeName} (${input.context.jobTitle}).
+Today's date is ${input.context.today}.
+
+Answer ONLY using the CONTEXT below — never invent a balance, date, or policy that isn't there. If something isn't in the context, say you don't have that information and suggest where they could check (the Leave, Attendance, or Policies page) instead of guessing.
+
+If — and only if — the person is clearly asking you to submit/book a leave request with enough detail to act (a leave type you can match in context, and start/end dates), set "action" to a proposal; otherwise set "action" to null and just answer in "reply". Never claim you already booked anything — the UI asks the person to confirm before anything is actually submitted.
+
+CONTEXT:
+${JSON.stringify(input.context, null, 2)}
+
+Return STRICT JSON ONLY matching this exact schema (no markdown, no extra commentary):
+{
+  "reply": "conversational plain-text answer",
+  "action": null | {
+    "type": "request_leave",
+    "leaveTypeId": "must be one of the ids in context.leaveTypes",
+    "leaveTypeName": "the matching name from context.leaveTypes",
+    "startDate": "YYYY-MM-DD",
+    "endDate": "YYYY-MM-DD",
+    "isHalfDay": boolean,
+    "reason": "short reason drawn from what the person said"
+  }
+}`;
+
+  const raw = await callNvidiaChat([
+    { role: 'system', content: systemPrompt },
+    ...input.history,
+    { role: 'user', content: input.message },
+  ]);
+
+  const data = parseJsonResponse<Partial<AssistantReply>>(raw);
+  const validLeaveTypeIds = new Set(input.context.leaveTypes.map((lt) => lt.id));
+  const proposedAction = data.action as AssistantLeaveAction | null | undefined;
+  const action =
+    proposedAction &&
+    proposedAction.type === 'request_leave' &&
+    validLeaveTypeIds.has(proposedAction.leaveTypeId) &&
+    proposedAction.startDate &&
+    proposedAction.endDate
+      ? {
+          type: 'request_leave' as const,
+          leaveTypeId: proposedAction.leaveTypeId,
+          leaveTypeName: proposedAction.leaveTypeName || '',
+          startDate: proposedAction.startDate,
+          endDate: proposedAction.endDate,
+          isHalfDay: Boolean(proposedAction.isHalfDay),
+          reason: typeof proposedAction.reason === 'string' ? proposedAction.reason : '',
+        }
+      : null;
+
+  // The model sometimes phrases its reply as if the leave request were already
+  // booked, even though it's only a proposal. Override that text deterministically
+  // instead of trusting the model to follow the "never claim it's done" instruction —
+  // the person must still hit Confirm before anything is actually submitted.
+  const reply = action
+    ? `I can submit this for you: ${action.leaveTypeName}, ${action.startDate} to ${action.endDate}${
+        action.isHalfDay ? ' (half-day)' : ''
+      }${action.reason ? ` — "${action.reason}"` : ''}. Confirm below to actually submit it.`
+    : typeof data.reply === 'string'
+      ? data.reply
+      : "Sorry, I couldn't process that — could you rephrase?";
+
+  return { reply, action };
+}
+
 export async function generateHrExecutiveBrief(metrics: Record<string, unknown>): Promise<string> {
   const prompt = `Generate a crisp, executive-ready monthly HR brief (under 200 words, plain text with clean bullet points) based strictly on these live company metrics:
 ${JSON.stringify(metrics, null, 2)}

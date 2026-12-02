@@ -18,11 +18,20 @@ async function getEmployeeForUser(userId: string) {
   return res.rows[0] || null;
 }
 
+// Allocates the year's balance on first use (lazy init, same as before) and, in the
+// same insert, carries over whatever unused days the leave type allows from the
+// prior year — so `max_carryover_days` stops being a column nothing ever reads.
 async function ensureBalancesForEmployee(employeeId: string, year: number): Promise<void> {
   await query(
-    `INSERT INTO leave_balances (employee_id, leave_type_id, year, allocated_days)
-     SELECT $1, lt.id, $2, lt.annual_allowance_days
+    `INSERT INTO leave_balances (employee_id, leave_type_id, year, allocated_days, carried_over_days)
+     SELECT $1, lt.id, $2, lt.annual_allowance_days,
+       GREATEST(0, LEAST(
+         lt.max_carryover_days,
+         COALESCE(prev.allocated_days + prev.carried_over_days - prev.used_days, 0)
+       ))
      FROM leave_types lt
+     LEFT JOIN leave_balances prev
+       ON prev.employee_id = $1 AND prev.leave_type_id = lt.id AND prev.year = $2 - 1
      WHERE lt.is_active = TRUE
      ON CONFLICT (employee_id, leave_type_id, year) DO NOTHING`,
     [employeeId, year]
@@ -418,7 +427,7 @@ export async function createLeaveRequest(
     for (const hr of hrUsers.rows) {
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, 'Calendar', 'New Leave Request', $2, 'info', FALSE, '/leave')`,
+         VALUES ($1, 'Calendar', 'New Leave Request', $2, 'info', FALSE, '/hrWorkspace/leave')`,
         [
           hr.id,
           `${emp.first_name} ${emp.last_name} requested ${totalDays} day(s) of ${bal.lt_name} (${startDate} to ${endDate}).`,
@@ -536,7 +545,7 @@ export async function reviewLeaveRequest(
     if (lr.emp_user_id) {
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, $2, $3, $4, $5, FALSE, '/leave')`,
+         VALUES ($1, $2, $3, $4, $5, FALSE, '/employeeWorkspace/leave')`,
         [
           lr.emp_user_id,
           decision === 'Approved' ? 'CheckCircle' : 'AlertCircle',

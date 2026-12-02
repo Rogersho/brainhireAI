@@ -729,11 +729,10 @@ export async function convertApplicantToEmployee(
 
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, 'UserCheck', 'Welcome to the Team!', $2, 'success', FALSE, '/employees/' || $3)`,
+         VALUES ($1, 'UserCheck', 'Welcome to the Team!', $2, 'success', FALSE, '/employeeWorkspace/dashboard')`,
         [
           app.user_id,
           `Your employee profile (${employeeCode}) for ${app.job_title} is now active. Check your onboarding checklist.`,
-          employeeId,
         ]
       );
     }

@@ -103,10 +103,19 @@ export async function getReviews(
 ): Promise<void> {
   try {
     const user = req.user!;
+    const onlyMe = req.query.scope === 'me';
     const params: unknown[] = [];
     let where = '';
 
-    if (!isHrRole(user.role)) {
+    if (onlyMe) {
+      const emp = await getEmployeeForUser(user.id);
+      if (!emp) {
+        res.json({ success: true, data: [] });
+        return;
+      }
+      params.push(emp.id);
+      where = `WHERE pr.employee_id = $1`;
+    } else if (!isHrRole(user.role)) {
       const emp = await getEmployeeForUser(user.id);
       if (!emp) {
         res.json({ success: true, data: [] });
@@ -275,10 +284,19 @@ export async function getGoals(
 ): Promise<void> {
   try {
     const user = req.user!;
+    const onlyMe = req.query.scope === 'me';
     const params: unknown[] = [];
     let where = '';
 
-    if (!isHrRole(user.role)) {
+    if (onlyMe) {
+      const emp = await getEmployeeForUser(user.id);
+      if (!emp) {
+        res.json({ success: true, data: [] });
+        return;
+      }
+      params.push(emp.id);
+      where = 'WHERE g.employee_id = $1';
+    } else if (!isHrRole(user.role)) {
       const emp = await getEmployeeForUser(user.id);
       if (!emp) {
         res.json({ success: true, data: [] });
@@ -292,9 +310,10 @@ export async function getGoals(
     }
 
     const result = await query(
-      `SELECT g.*, e.first_name, e.last_name, e.job_title
+      `SELECT g.*, e.first_name, e.last_name, e.job_title, rc.name AS cycle_name
        FROM employee_goals g
        JOIN employees e ON e.id = g.employee_id
+       LEFT JOIN review_cycles rc ON rc.id = g.cycle_id
        ${where}
        ORDER BY g.created_at DESC`,
       params
@@ -313,6 +332,8 @@ export async function getGoals(
         progressPercent: r.progress_percent,
         dueDate: r.due_date,
         status: r.status,
+        cycleId: r.cycle_id,
+        cycleName: r.cycle_name,
       })),
     });
   } catch (err) {
@@ -336,12 +357,20 @@ export async function createGoal(
       targetEmployeeId = emp.id;
     }
 
-    const { title, description, metricTarget, dueDate } = req.body;
+    const { title, description, metricTarget, dueDate, cycleId } = req.body;
     const inserted = await query(
-      `INSERT INTO employee_goals (employee_id, title, description, metric_target, due_date, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6)
+      `INSERT INTO employee_goals (employee_id, title, description, metric_target, due_date, created_by, cycle_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
        RETURNING *`,
-      [targetEmployeeId, title.trim(), description || '', metricTarget || '', dueDate || null, req.user!.id]
+      [
+        targetEmployeeId,
+        title.trim(),
+        description || '',
+        metricTarget || '',
+        dueDate || null,
+        req.user!.id,
+        cycleId || null,
+      ]
     );
     res.status(201).json({ success: true, data: inserted.rows[0] });
   } catch (err) {

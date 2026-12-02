@@ -366,7 +366,7 @@ export async function createApplicant(req: Request, res: Response, next: NextFun
       [
         job.created_by,
         `${applicantName} has applied for ${job.title}.`,
-        `/applicants/${created.id}`,
+        `/hiringWorkspace/applicants/${created.id}`,
       ]
     );
 
@@ -485,7 +485,7 @@ export async function updateApplicant(req: Request, res: Response, next: NextFun
 
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, $2, $3, $4, $5, FALSE, '/candidate-dashboard/applications')`,
+         VALUES ($1, $2, $3, $4, $5, FALSE, '/candidateWorkspace/applications')`,
         [existing.user_id, icon, title, description, type]
       );
     }

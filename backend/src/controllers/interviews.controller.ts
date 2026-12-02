@@ -139,7 +139,7 @@ export async function createInterview(
     if (app.user_id) {
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, 'Calendar', 'Interview Scheduled', $2, 'info', FALSE, '/candidate-dashboard/applications')`,
+         VALUES ($1, 'Calendar', 'Interview Scheduled', $2, 'info', FALSE, '/candidateWorkspace/applications')`,
         [
           app.user_id,
           `Your "${title}" interview for ${app.job_title} is scheduled for ${new Date(scheduledAt).toLocaleString()}.`,

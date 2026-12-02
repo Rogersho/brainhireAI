@@ -531,7 +531,7 @@ export async function finalizePayrollRun(
     for (const u of paidUsers.rows) {
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, 'CheckCircle', 'Payslip Available', $2, 'success', FALSE, '/payroll')`,
+         VALUES ($1, 'CheckCircle', 'Payslip Available', $2, 'success', FALSE, '/employeeWorkspace/payroll')`,
         [
           u.user_id,
           `Your ${run.label} payslip (${u.currency} ${Number(u.net_pay).toLocaleString()}) has been paid.`,

@@ -743,6 +743,55 @@ CREATE TABLE IF NOT EXISTS hr_ticket_messages (
 );
 
 -- ============================================================================
+-- ENGAGEMENT: PULSE SURVEYS, eNPS & PEER RECOGNITION
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS pulse_surveys (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Active', 'Closed')),
+  starts_at TIMESTAMPTZ,
+  ends_at TIMESTAMPTZ,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS pulse_survey_questions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  survey_id UUID NOT NULL REFERENCES pulse_surveys(id) ON DELETE CASCADE,
+  prompt TEXT NOT NULL,
+  question_type VARCHAR(20) NOT NULL DEFAULT 'rating' CHECK (question_type IN ('nps', 'rating', 'text')),
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS pulse_survey_responses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  survey_id UUID NOT NULL REFERENCES pulse_surveys(id) ON DELETE CASCADE,
+  employee_id UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (survey_id, employee_id)
+);
+
+CREATE TABLE IF NOT EXISTS pulse_survey_answers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  response_id UUID NOT NULL REFERENCES pulse_survey_responses(id) ON DELETE CASCADE,
+  question_id UUID NOT NULL REFERENCES pulse_survey_questions(id) ON DELETE CASCADE,
+  numeric_value INTEGER,
+  text_value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS recognitions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  from_employee_id UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  to_employee_id UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  category VARCHAR(40) NOT NULL DEFAULT 'Teamwork'
+    CHECK (category IN ('Teamwork', 'Innovation', 'Leadership', 'Customer Focus', 'Going Above and Beyond')),
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
 -- NOTIFICATIONS
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS notifications (
@@ -787,7 +836,16 @@ CREATE INDEX IF NOT EXISTS idx_expenses_emp ON expense_claims(employee_id, creat
 CREATE INDEX IF NOT EXISTS idx_assets_emp ON company_assets(assigned_employee_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_cycle ON performance_reviews(cycle_id);
 CREATE INDEX IF NOT EXISTS idx_goals_emp ON employee_goals(employee_id);
+CREATE INDEX IF NOT EXISTS idx_goals_cycle ON employee_goals(cycle_id) WHERE cycle_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tickets_emp ON hr_tickets(employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON hr_tickets(assigned_to) WHERE assigned_to IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_pulse_questions_survey ON pulse_survey_questions(survey_id);
+CREATE INDEX IF NOT EXISTS idx_pulse_responses_survey ON pulse_survey_responses(survey_id);
+CREATE INDEX IF NOT EXISTS idx_pulse_responses_emp ON pulse_survey_responses(employee_id);
+CREATE INDEX IF NOT EXISTS idx_pulse_answers_response ON pulse_survey_answers(response_id);
+CREATE INDEX IF NOT EXISTS idx_pulse_answers_question ON pulse_survey_answers(question_id);
+CREATE INDEX IF NOT EXISTS idx_recognitions_to ON recognitions(to_employee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_recognitions_from ON recognitions(from_employee_id);
 
 -- ============================================================================
 -- UPDATED_AT TRIGGERS

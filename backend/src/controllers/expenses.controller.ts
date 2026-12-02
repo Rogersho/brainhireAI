@@ -17,10 +17,22 @@ export async function getExpenses(
 ): Promise<void> {
   try {
     const user = req.user!;
+    const onlyMe = req.query.scope === 'me';
     const params: unknown[] = [];
     let where = '';
 
-    if (!isHrRole(user.role)) {
+    if (onlyMe) {
+      const empRes = await query<{ id: string }>(
+        'SELECT id FROM employees WHERE user_id = $1 LIMIT 1',
+        [user.id]
+      );
+      if (empRes.rows.length === 0) {
+        res.json({ success: true, data: [] });
+        return;
+      }
+      params.push(empRes.rows[0].id);
+      where = 'WHERE ec.employee_id = $1';
+    } else if (!isHrRole(user.role)) {
       const empRes = await query<{ id: string }>(
         'SELECT id FROM employees WHERE user_id = $1 LIMIT 1',
         [user.id]

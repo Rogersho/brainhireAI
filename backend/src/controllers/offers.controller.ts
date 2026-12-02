@@ -130,7 +130,7 @@ export async function createOffer(
       if (app.user_id) {
         await query(
           `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-           VALUES ($1, 'CheckCircle', 'You Have a Job Offer!', $2, 'success', FALSE, '/candidate-dashboard/applications')`,
+           VALUES ($1, 'CheckCircle', 'You Have a Job Offer!', $2, 'success', FALSE, '/candidateWorkspace/applications')`,
           [app.user_id, `Hoobe HR sent you an official job offer for ${app.job_title}.`]
         );
       }
@@ -191,7 +191,7 @@ export async function sendOffer(
     if (offer.user_id) {
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, 'CheckCircle', 'You Have a Job Offer!', $2, 'success', FALSE, '/candidate-dashboard/applications')`,
+         VALUES ($1, 'CheckCircle', 'You Have a Job Offer!', $2, 'success', FALSE, '/candidateWorkspace/applications')`,
         [offer.user_id, `You have received an offer for ${offer.job_title}. Review and respond now.`]
       );
     }
@@ -266,7 +266,7 @@ export async function respondToOffer(
     if (offer.created_by) {
       await query(
         `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-         VALUES ($1, $2, $3, $4, $5, FALSE, '/applicants/' || $6)`,
+         VALUES ($1, $2, $3, $4, $5, FALSE, '/hiringWorkspace/applicants/' || $6)`,
         [
           offer.created_by,
           decision === 'Accepted' ? 'CheckCircle' : 'AlertCircle',

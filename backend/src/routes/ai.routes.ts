@@ -5,8 +5,9 @@ import {
   aiGenerateJd,
   aiInterviewQuestions,
   aiDraftOffer,
+  aiAssistant,
 } from '../controllers/ai.controller.js';
-import { authenticate, requireRole, HIRING_ROLES, HR_ROLES } from '../middleware/auth.js';
+import { authenticate, requireRole, HIRING_ROLES, HR_ROLES, INTERNAL_ROLES } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { aiLimiter } from '../middleware/rateLimit.js';
 
@@ -43,5 +44,22 @@ router.post('/recommendations', authenticate, requireRole('Candidate'), aiLimite
 router.post('/generate-jd', authenticate, requireRole(...HIRING_ROLES), aiLimiter, validateBody(jdSchema), aiGenerateJd);
 router.post('/interview-questions', authenticate, requireRole(...HIRING_ROLES), aiLimiter, validateBody(questionsSchema), aiInterviewQuestions);
 router.post('/draft-offer', authenticate, requireRole(...HR_ROLES), aiLimiter, validateBody(offerDraftSchema), aiDraftOffer);
+
+const assistantSchema = z.object({
+  message: z.string().min(1).max(2000),
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(2000) }))
+    .max(20)
+    .optional(),
+});
+
+router.post(
+  '/assistant',
+  authenticate,
+  requireRole(...INTERNAL_ROLES),
+  aiLimiter,
+  validateBody(assistantSchema),
+  aiAssistant
+);
 
 export default router;

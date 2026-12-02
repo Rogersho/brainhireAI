@@ -3,30 +3,17 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { apiFetch, setStoredToken } from "@/lib/api";
 import { clearAllCache, setCacheUserScope } from "@/lib/cache";
+import { getWorkspaceHome, isHiringRole, isHrRole, isInternalRole } from "@/lib/roles";
+import type { UserRole } from "@/lib/roles";
 
-export type UserRole = "Admin" | "HRManager" | "HiringManager" | "Employee" | "Candidate";
+export type { UserRole };
+// Re-exported so every existing `import { isHrRole } from "@/context/AuthContext"`
+// keeps working unchanged — src/lib/roles.ts is now the single source of truth.
+export { isHrRole, isHiringRole, isInternalRole };
 
-export function isHrRole(role?: string | null): boolean {
-  return role === "Admin" || role === "HRManager";
-}
-
-export function isHiringRole(role?: string | null): boolean {
-  return role === "Admin" || role === "HRManager" || role === "HiringManager";
-}
-
-export function isInternalRole(role?: string | null): boolean {
-  return (
-    role === "Admin" ||
-    role === "HRManager" ||
-    role === "HiringManager" ||
-    role === "Employee"
-  );
-}
-
+/** @deprecated use `getWorkspaceHome` from "@/lib/roles" */
 export function getDefaultHomeRoute(role?: string | null): string {
-  if (role === "Candidate") return "/candidate-dashboard";
-  if (role === "Employee") return "/employees";
-  return "/dashboard";
+  return getWorkspaceHome(role);
 }
 
 export interface AuthUser {

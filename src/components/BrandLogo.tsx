@@ -32,7 +32,7 @@ export function BrandLogo({ showText = true, size = "md", className }: BrandLogo
         <rect x="17" y="16" width="8" height="32" rx="4" className="fill-background" />
         <rect x="39" y="16" width="8" height="32" rx="4" className="fill-background" />
         <rect x="23" y="28" width="18" height="8" rx="4" className="fill-background" />
-        <circle cx="43" cy="19" r="3.2" fill="#38BDF8" />
+        <circle cx="43" cy="19" r="3.2" className="fill-primary" />
       </svg>
       {showText && (
         <span

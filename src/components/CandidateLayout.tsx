@@ -15,11 +15,11 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { BrandLogo } from "@/components/BrandLogo";
 
 const navItems = [
-  { title: "Overview", url: "/candidate-dashboard", icon: LayoutDashboard },
+  { title: "Overview", url: "/candidateWorkspace", icon: LayoutDashboard },
   { title: "Find Jobs", url: "/jobs", icon: Briefcase },
-  { title: "My Applications", url: "/candidate-dashboard/applications", icon: FileText },
-  { title: "Profile", url: "/candidate-dashboard/profile", icon: User },
-  { title: "Alerts", url: "/candidate-dashboard/alerts", icon: Bell },
+  { title: "My Applications", url: "/candidateWorkspace/applications", icon: FileText },
+  { title: "Profile", url: "/candidateWorkspace/profile", icon: User },
+  { title: "Alerts", url: "/candidateWorkspace/alerts", icon: Bell },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 
@@ -45,7 +45,7 @@ function CandidateSidebar() {
                   <SidebarMenuButton asChild>
                     <NavLink
                       href={item.url}
-                      exact={item.url === "/candidate-dashboard"}
+                      exact={item.url === "/candidateWorkspace"}
                       className="hover:bg-sidebar-accent/50"
                       activeClassName="bg-sidebar-accent text-sidebar-primary font-medium"
                     >

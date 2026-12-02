@@ -88,7 +88,7 @@ export async function runScreening(req: Request, res: Response, next: NextFuncti
 
     await query(
       `INSERT INTO notifications (user_id, icon, title, description, type, read, link)
-       VALUES ($1, 'Brain', 'AI Screening Complete', $2, 'success', FALSE, '/applicants')`,
+       VALUES ($1, 'Brain', 'AI Screening Complete', $2, 'success', FALSE, '/hiringWorkspace/applicants')`,
       [
         req.user!.id,
         `Successfully screened ${screeningResults.length} candidates for "${job.title}". Check the results now.`,

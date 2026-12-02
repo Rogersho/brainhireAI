@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
+import { ALL_ROLES, WORKSPACE_ROUTES, getWorkspaceHome, resolveLegacyPath } from "@/lib/roles";
 
 const AUTH_COOKIE_NAME = "brainhire_token";
-
-const HIRING_ROLES = new Set(["Admin", "HRManager", "HiringManager"]);
-const INTERNAL_ROLES = new Set(["Admin", "HRManager", "HiringManager", "Employee"]);
-const HR_ROLES = new Set(["Admin", "HRManager"]);
-const ALL_VALID_ROLES = new Set(["Admin", "HRManager", "HiringManager", "Employee", "Candidate"]);
 
 function normalizeRole(role?: string): string {
   if (!role) return "";
@@ -25,7 +21,7 @@ async function verifySessionCookie(
     );
     const { payload } = await jwtVerify(token, secret);
     const role = normalizeRole(typeof payload.role === "string" ? payload.role : "");
-    if (!ALL_VALID_ROLES.has(role)) return null;
+    if (!ALL_ROLES.includes(role)) return null;
     return {
       role,
       sub: typeof payload.sub === "string" ? payload.sub : undefined,
@@ -39,7 +35,19 @@ function redirectSafe(req: NextRequest, targetPath: string): NextResponse {
   if (req.nextUrl.pathname === targetPath) {
     return NextResponse.next();
   }
-  return NextResponse.redirect(new URL(targetPath, req.url));
+  const url = new URL(targetPath, req.url);
+  url.search = req.nextUrl.search;
+  return NextResponse.redirect(url);
+}
+
+const PUBLIC_PATHS = ["/", "/login", "/signup", "/forgot-password", "/jobs"];
+
+function isProtected(path: string): boolean {
+  if (PUBLIC_PATHS.some((p) => path === p || (p !== "/" && path.startsWith(`${p}/`)))) {
+    return false;
+  }
+  // Legacy flat paths also need the auth check before they get redirected.
+  return true;
 }
 
 export async function proxy(req: NextRequest) {
@@ -47,34 +55,9 @@ export async function proxy(req: NextRequest) {
   const session = await verifySessionCookie(token);
   const path = req.nextUrl.pathname;
 
-  const protectedPaths = [
-    "/dashboard",
-    "/candidate-dashboard",
-    "/applicants",
-    "/screening",
-    "/interviews",
-    "/offers",
-    "/employees",
-    "/org-chart",
-    "/onboarding",
-    "/organization",
-    "/attendance",
-    "/leave",
-    "/payroll",
-    "/expenses",
-    "/assets",
-    "/performance",
-    "/policies",
-    "/helpdesk",
-    "/analytics",
-    "/notifications",
-    "/settings",
-  ];
-  const isProtected = protectedPaths.some((p) => path.startsWith(p));
-
-  if (isProtected && !session) {
+  if (isProtected(path) && !session) {
     const loginUrl = new URL("/login", req.url);
-    loginUrl.searchParams.set("callbackUrl", path);
+    loginUrl.searchParams.set("callbackUrl", path + req.nextUrl.search);
     const res = NextResponse.redirect(loginUrl);
     if (token) {
       // Clear stale/invalid cookie so it never loops
@@ -88,51 +71,19 @@ export async function proxy(req: NextRequest) {
   }
 
   const role = session.role;
-  const defaultHome =
-    role === "Candidate"
-      ? "/candidate-dashboard"
-      : role === "Employee"
-      ? "/attendance"
-      : "/dashboard";
+  const defaultHome = getWorkspaceHome(role);
 
-  if (path.startsWith("/candidate-dashboard") && role !== "Candidate") {
-    return redirectSafe(req, defaultHome);
+  // Old flat URLs (bookmarks, emailed links, notification links written before
+  // the role-workspace restructure) redirect to their new role-prefixed home.
+  const legacyTarget = resolveLegacyPath(path, role);
+  if (legacyTarget) {
+    return redirectSafe(req, legacyTarget);
   }
 
-  if (
-    (path.startsWith("/dashboard") ||
-      path.startsWith("/applicants") ||
-      path.startsWith("/screening") ||
-      path.startsWith("/interviews")) &&
-    !HIRING_ROLES.has(role)
-  ) {
-    return redirectSafe(req, defaultHome);
-  }
-
-  if (
-    (path.startsWith("/organization") ||
-      path.startsWith("/onboarding") ||
-      path.startsWith("/offers") ||
-      path.startsWith("/analytics")) &&
-    !HR_ROLES.has(role)
-  ) {
-    return redirectSafe(req, defaultHome);
-  }
-
-  if (
-    (path.startsWith("/employees") ||
-      path.startsWith("/org-chart") ||
-      path.startsWith("/attendance") ||
-      path.startsWith("/leave") ||
-      path.startsWith("/payroll") ||
-      path.startsWith("/expenses") ||
-      path.startsWith("/assets") ||
-      path.startsWith("/performance") ||
-      path.startsWith("/policies") ||
-      path.startsWith("/helpdesk")) &&
-    !INTERNAL_ROLES.has(role)
-  ) {
-    return redirectSafe(req, defaultHome);
+  for (const route of WORKSPACE_ROUTES) {
+    if ((path === route.prefix || path.startsWith(`${route.prefix}/`)) && !route.roles.includes(role)) {
+      return redirectSafe(req, defaultHome);
+    }
   }
 
   return NextResponse.next();
@@ -142,6 +93,10 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/candidate-dashboard/:path*",
+    "/candidateWorkspace/:path*",
+    "/hiringWorkspace/:path*",
+    "/hrWorkspace/:path*",
+    "/employeeWorkspace/:path*",
     "/applicants/:path*",
     "/screening/:path*",
     "/interviews/:path*",

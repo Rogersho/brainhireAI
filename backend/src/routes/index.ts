@@ -23,6 +23,7 @@ import performanceRoutes from './performance.routes.js';
 import communicationsRoutes from './communications.routes.js';
 import helpdeskRoutes from './helpdesk.routes.js';
 import analyticsRoutes from './analytics.routes.js';
+import engagementRoutes from './engagement.routes.js';
 
 const router = Router();
 
@@ -66,5 +67,8 @@ router.use('/performance', performanceRoutes);
 router.use('/communications', communicationsRoutes);
 router.use('/helpdesk', helpdeskRoutes);
 router.use('/analytics', analyticsRoutes);
+
+// Phase 7: Engagement — Pulse Surveys, eNPS & Peer Recognition
+router.use('/engagement', engagementRoutes);
 
 export default router;

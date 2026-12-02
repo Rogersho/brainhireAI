@@ -209,7 +209,7 @@ export default function JobDetailPage() {
                      <CheckCircle className="h-10 w-10 text-success mb-3" />
                      <p className="text-base font-bold text-success text-center">Application Sent!</p>
                      <p className="text-xs text-muted-foreground mt-1 text-center mb-4">The recruiter will review your profile shortly.</p>
-                     <Button className="w-full" variant="outline" asChild><Link href="/candidate-dashboard/applications">Track Status</Link></Button>
+                     <Button className="w-full" variant="outline" asChild><Link href="/candidateWorkspace/applications">Track Status</Link></Button>
                     </div>
                   ) : isGuest ? (
                     <Button className="w-full shadow-md font-bold" size="lg" asChild>
@@ -335,7 +335,7 @@ export default function JobDetailPage() {
                              </div>
                           </div>
                           <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
-                            <Link href={`/applicants/${a._id}`}><Eye className="h-3.5 w-3.5 text-muted-foreground" /></Link>
+                            <Link href={`/hiringWorkspace/applicants/${a._id}`}><Eye className="h-3.5 w-3.5 text-muted-foreground" /></Link>
                           </Button>
                         </div>
                       ))}
