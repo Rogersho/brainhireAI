@@ -36,16 +36,17 @@ export async function getTickets(
       where = 'WHERE t.employee_id = $1';
     }
 
+    const hrFlagIndex = params.length + 1;
     const result = await query(
       `SELECT t.*, e.first_name, e.last_name, e.employee_code, u.name AS assigned_to_name,
-              (SELECT COUNT(*)::int FROM hr_ticket_messages m WHERE m.ticket_id = t.id AND ($2::boolean OR m.is_internal_note = FALSE)) AS message_count
+              (SELECT COUNT(*)::int FROM hr_ticket_messages m WHERE m.ticket_id = t.id AND ($${hrFlagIndex}::boolean OR m.is_internal_note = FALSE)) AS message_count
        FROM hr_tickets t
        JOIN employees e ON e.id = t.employee_id
        LEFT JOIN users u ON u.id = t.assigned_to
        ${where}
        ORDER BY t.created_at DESC
        LIMIT 100`,
-      where ? [...params, isHrRole(user.role)] : [isHrRole(user.role)]
+      [...params, isHrRole(user.role)]
     );
 
     res.json({

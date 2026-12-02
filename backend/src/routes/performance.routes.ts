@@ -39,6 +39,7 @@ const goalSchema = z.object({
   description: z.string().max(1500).optional().default(''),
   metricTarget: z.string().max(200).optional().default(''),
   dueDate: z.string().optional().nullable(),
+  cycleId: z.string().uuid().optional().nullable(),
 });
 
 const goalUpdateSchema = z.object({
